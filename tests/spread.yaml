@@ -10,9 +10,9 @@ exclude:
 backends:
   lxd:
     systems:
-      - ubuntu-24.04:
+      - ubuntu-26.04:
           username: ubuntu
-          vm: true
+          vm: false
 suites:
   main/:
     summary: Test the tutorial tester SDK inside Workshop without model calls

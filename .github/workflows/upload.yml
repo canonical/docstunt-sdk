@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   readiness:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       publish: ${{ steps.credentials.outputs.publish }}
@@ -46,6 +46,7 @@ jobs:
     if: needs.readiness.outputs.publish != 'true'
     uses: canonical/sdkcraft-actions/.github/workflows/build.yml@main
     with:
+      runs-on: '["ubuntu-26.04"]'
       run-tests: true
 
   build-and-upload:
@@ -53,6 +54,7 @@ jobs:
     if: needs.readiness.outputs.publish == 'true'
     uses: canonical/sdkcraft-actions/.github/workflows/upload.yml@main
     with:
+      runs-on: '["ubuntu-26.04"]'
       platforms: '["amd64"]'
       platform-flag: --build-for
       ref: ${{ github.sha }}

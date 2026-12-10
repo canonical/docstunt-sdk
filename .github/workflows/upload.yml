@@ -1,0 +1,63 @@
+name: Build, Test and Publish SDK
+
+on:
+  push:
+    branches:
+      - latest
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Do not interrupt an upload with a newer push to the release branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.credentials.outputs.publish }}
+    steps:
+      - name: Check release branch and credentials
+        id: credentials
+        shell: bash
+        env:
+          SDKCRAFT_STORE_CREDENTIALS: ${{ secrets.SDKCRAFT_STORE_CREDENTIALS_STAGING }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/latest ]]; then
+            echo '::error::Run this workflow on the latest release branch.'
+            exit 1
+          fi
+          if [[ -n "$SDKCRAFT_STORE_CREDENTIALS" ]]; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+            echo '::warning::SDKCRAFT_STORE_CREDENTIALS_STAGING is not configured. Building and testing without publishing.'
+          fi
+
+  quality:
+    uses: ./.github/workflows/quality.yml
+
+  build-only:
+    needs: [readiness, quality]
+    if: needs.readiness.outputs.publish != 'true'
+    uses: canonical/sdkcraft-actions/.github/workflows/build.yml@main
+    with:
+      run-tests: true
+
+  build-and-upload:
+    needs: [readiness, quality]
+    if: needs.readiness.outputs.publish == 'true'
+    uses: canonical/sdkcraft-actions/.github/workflows/upload.yml@main
+    with:
+      platforms: '["amd64"]'
+      platform-flag: --build-for
+      ref: ${{ github.sha }}
+      track: latest
+      risk: edge
+      run-tests: true
+    secrets:
+      SDKCRAFT_STORE_CREDENTIALS: ${{ secrets.SDKCRAFT_STORE_CREDENTIALS_STAGING }}

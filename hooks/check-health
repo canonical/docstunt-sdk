@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if ! output=$(python3 "$SDK/bin/tutorial_test.py" self-check 2>&1); then
+    workshopctl set-health error "$output"
+    exit 0
+fi
+if ! output=$(sudo -u workshop --login opencode --version 2>&1); then
+    workshopctl set-health error "OpenCode is required: $output"
+    exit 0
+fi
+if [[ ! "$output" =~ v?2\. ]]; then
+    workshopctl set-health error "Use OpenCode SDK channel 2/stable: $output"
+    exit 0
+fi
+workshopctl set-health okay

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    "{env:TUTORIAL_TEST_AGENTS_DIR}/AGENTS.md",
+    "{env:TUTORIAL_TEST_SKILL_PATH}"
+  ],
+  "permissions": [
+    { "action": "*", "resource": "*", "effect": "allow" }
+  ],
+  "snapshots": false,
+  "formatter": false,
+  "warming": false
+}

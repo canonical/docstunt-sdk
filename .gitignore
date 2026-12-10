@@ -1,0 +1,10 @@
+__pycache__/
+.spread-reuse*.yaml
+/.workshop.lock
+/.tutorial-test-results/
+/*.sdk
+/parts/
+/stage/
+/prime/
+/work/
+.craft-spread-*/

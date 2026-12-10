@@ -1,0 +1,17 @@
+summary: Launch the SDK and exercise its offline report contracts
+prepare: |
+  cp ../../test_runner.py ./test_runner.py
+  envsubst '${BASE}' <workshop.yaml.in >workshop.yaml
+  workshop launch
+  workshop info | MATCH 'status:\s+ready'
+restore: |
+  workshop remove || true
+execute: |
+  workshop exec -- bash -lc 'test-documentation --help' | MATCH 'tutorial'
+  workshop exec -- bash -lc 'generate-ticket --help' | MATCH 'results-dir'
+  workshop exec -- bash -lc 'upload-ticket --help' | MATCH 'results-dir'
+  workshop exec -- python3 /var/lib/workshop/sdk/tutorial-test/bin/tutorial_test.py self-check | MATCH 'okay'
+  workshop exec -- bash -lc 'TUTORIAL_TEST_ASSETS=/var/lib/workshop/sdk/tutorial-test/bin python3 /project/test_runner.py -v'
+debug: |
+  workshop info || true
+  workshop tasks || true

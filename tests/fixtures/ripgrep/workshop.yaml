@@ -1,0 +1,13 @@
+name: tutorial-smoke
+base: ubuntu@26.04
+sdks:
+  - name: opencode
+    channel: "2/stable"
+  - name: try-tutorial-test
+actions:
+  test-documentation: test-documentation "$@"
+  test-ripgrep: |
+    test-documentation \
+      --tutorial tutorial.md \
+      --skill SKILL.md "$@"
+  generate-ticket: generate-ticket "$@"

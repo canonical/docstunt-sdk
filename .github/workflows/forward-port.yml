@@ -1,0 +1,52 @@
+name: Forward-Port from Main
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  check-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needed: ${{ steps.branches.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check for commits missing from release branches
+        id: branches
+        env:
+          LONG_TERM_BRANCHES: ${{ vars.LONG_TERM_BRANCHES }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+
+          branches = json.loads(os.environ["LONG_TERM_BRANCHES"] or "[]")
+          if not isinstance(branches, list) or not all(isinstance(branch, str) for branch in branches):
+              raise SystemExit("LONG_TERM_BRANCHES must be a JSON array of branch names")
+          needed = False
+          for branch in branches:
+              check = subprocess.run(["git", "merge-base", "--is-ancestor", "HEAD", f"origin/{branch}"])
+              if check.returncode not in (0, 1):
+                  raise SystemExit(f"Cannot compare main with {branch}")
+              needed = needed or check.returncode == 1
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"needed={str(needed).lower()}\n")
+          PY
+
+  forward-port:
+    needs: check-sync
+    if: needs.check-sync.outputs.needed == 'true'
+    uses: canonical/sdkcraft-actions/.github/workflows/forward-port.yml@main
+    with:
+      long-term-branches: ${{ vars.LONG_TERM_BRANCHES }}

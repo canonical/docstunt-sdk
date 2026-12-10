@@ -1,0 +1,13 @@
+# Copy/adapt this definition into the documentation repository being tested.
+name: tutorial-test
+base: ubuntu@26.04
+sdks:
+  - name: opencode
+    channel: "2/stable"
+  - name: try-tutorial-test
+  - name: gh-cli
+    channel: "latest/stable"
+actions:
+  test-documentation: test-documentation "$@"
+  generate-ticket: generate-ticket "$@"
+  upload-ticket: upload-ticket "$@"

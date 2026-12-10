@@ -1,0 +1,6 @@
+name: tutorial-sdk-test
+base: ${BASE}
+sdks:
+  - name: opencode
+    channel: "2/stable"
+  - name: try-tutorial-test

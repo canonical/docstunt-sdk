@@ -37,9 +37,9 @@ class StandaloneTests(unittest.TestCase):
                 + command + ' "$@"\n'
             )
             script.chmod(0o755)
-        self.environment["TEST_RUNNER"] = str(test_runner.SHARED / "tutorial_test.py")
+        self.environment["TEST_RUNNER"] = str(test_runner.SHARED / "docstunt.py")
         # A conflicting root makes a missing per-action override observable.
-        self.environment["TUTORIAL_TEST_PROJECT_DIR"] = str(self.definition_project)
+        self.environment["DOCSTUNT_PROJECT_DIR"] = str(self.definition_project)
 
     def invoke(self, action, *args, **environment):
         # Substitute a local directory for the mount target; no LXD mount is made.
@@ -84,11 +84,11 @@ class StandaloneTests(unittest.TestCase):
 
     def test_definition_uses_published_sdk_and_grafts_mount(self):
         definition = DEFINITION.read_text()
-        self.assertIn('name: tutorial-test\n    channel: "latest/edge"\n    plugs:', definition)
+        self.assertIn('name: docstunt\n    channel: "latest/edge"\n    plugs:', definition)
         self.assertIn("documentation:\n        interface: mount\n        workshop-target: /documentation", definition)
-        self.assertNotIn("try-tutorial-test", definition)
+        self.assertNotIn("try-docstunt", definition)
         self.assertEqual(definition.count("    cd /documentation"), 3)
-        self.assertIn("TUTORIAL_TEST_PROJECT_DIR=/documentation", action_script("test-documentation"))
+        self.assertIn("DOCSTUNT_PROJECT_DIR=/documentation", action_script("test-documentation"))
 
 
 if __name__ == "__main__":

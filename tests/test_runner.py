@@ -12,8 +12,8 @@ import tempfile
 import time
 import unittest
 
-SHARED = Path(os.environ.get("TUTORIAL_TEST_ASSETS") or Path(__file__).resolve().parents[1] / "scripts")
-spec = importlib.util.spec_from_file_location("tutorial_test", SHARED / "tutorial_test.py")
+SHARED = Path(os.environ.get("DOCSTUNT_ASSETS") or Path(__file__).resolve().parents[1] / "scripts")
+spec = importlib.util.spec_from_file_location("docstunt", SHARED / "docstunt.py")
 tester = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tester)
 
@@ -26,7 +26,7 @@ if args == ['--version']:
 if 'api' in args:
     print(json.dumps({'data': [{'type': 'assistant', 'model': {'providerID': 'opencode', 'id': 'big-pickle'}}], 'cursor': {}}))
     sys.exit(0)
-pathlib.Path(os.environ['STUB_CALL']).write_text(json.dumps({'args': args, 'cwd': os.getcwd(), 'gh': os.getenv('GH_TOKEN'), 'db': os.getenv('OPENCODE_DB'), 'config': os.getenv('OPENCODE_CONFIG'), 'instructions': os.getenv('TUTORIAL_TEST_AGENTS_DIR')}))
+pathlib.Path(os.environ['STUB_CALL']).write_text(json.dumps({'args': args, 'cwd': os.getcwd(), 'gh': os.getenv('GH_TOKEN'), 'db': os.getenv('OPENCODE_DB'), 'config': os.getenv('OPENCODE_CONFIG'), 'instructions': os.getenv('DOCSTUNT_AGENTS_DIR')}))
 kind = os.getenv('STUB_KIND', 'pass')
 print(json.dumps({'type': 'step_start', 'sessionID': 'ses_stub', 'part': {}}), flush=True)
 if kind == 'live':
@@ -68,7 +68,7 @@ sys.exit(int(os.getenv('GH_STUB_EXIT', '0')))
 
 class RunnerTests(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="tutorial-tests-")
+        self.temporary = tempfile.TemporaryDirectory(prefix="docstunt-tests-")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         self.project = self.root / "project"
@@ -83,8 +83,8 @@ class RunnerTests(unittest.TestCase):
             path.chmod(0o755)
         self.environment = {
             **os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}",
-            "TUTORIAL_TEST_PROJECT_DIR": str(self.project),
-            "TUTORIAL_TEST_WORK_DIR": str(self.root),
+            "DOCSTUNT_PROJECT_DIR": str(self.project),
+            "DOCSTUNT_WORK_DIR": str(self.root),
             "STUB_CALL": str(self.root / "called.json"),
             "GH_STUB_CALL": str(self.root / "gh.json"),
             "OPENROUTER_API_KEY": "throwaway-fixture-secret",
@@ -93,7 +93,7 @@ class RunnerTests(unittest.TestCase):
 
     def invoke(self, command, *args, **environment):
         return subprocess.run(
-            [sys.executable, str(SHARED / "tutorial_test.py"), command, *args],
+            [sys.executable, str(SHARED / "docstunt.py"), command, *args],
             cwd=self.project, env={**self.environment, **environment},
             capture_output=True, text=True, timeout=15,
         )
@@ -138,7 +138,7 @@ class RunnerTests(unittest.TestCase):
                     "--results-dir", f"verbose-{verbose}", *(["--verbose"] if verbose else []),
                 )
                 self.assertEqual(response.returncode, 0, response.stderr)
-                self.assertIn("Preparing tutorial test", response.stderr)
+                self.assertIn("Preparing DocStunt test", response.stderr)
                 self.assertIn("Artifacts:", response.stderr)
                 self.assertIn("Model selection: OpenCode default", response.stderr)
                 self.assertIn("Resolved model: opencode/big-pickle", response.stderr)
@@ -154,7 +154,7 @@ class RunnerTests(unittest.TestCase):
     def test_progress_arrives_before_agent_finishes(self):
         gate = self.root / "release-agent"
         process = subprocess.Popen(
-            [sys.executable, str(SHARED / "tutorial_test.py"), "run", "--tutorial", "tutorial.md",
+            [sys.executable, str(SHARED / "docstunt.py"), "run", "--tutorial", "tutorial.md",
              "--skill", "SKILL.md", "--results-dir", "live", "--verbose"],
             env={**self.environment, "STUB_KIND": "live", "STUB_GATE": str(gate)},
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -251,7 +251,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(call["db"], os.environ.get("OPENCODE_DB"))
 
     def test_setup_error_keeps_specific_category(self):
-        response = self.run_test(TUTORIAL_TEST_WORK_DIR=str(self.project))
+        response = self.run_test(DOCSTUNT_WORK_DIR=str(self.project))
         self.assertEqual(response.returncode, 2, response.stderr)
         self.assertEqual(self.info["completion_status"], "tester_failure")
         self.assertEqual(self.info["failure_category"], "tester_error")
@@ -321,7 +321,7 @@ class RunnerTests(unittest.TestCase):
         for _ in range(2):
             response = self.invoke("run", "--tutorial", "tutorial.md", "--skill", "SKILL.md")
             self.assertEqual(response.returncode, 0, response.stderr)
-        results = list((self.project / ".tutorial-test-results").glob("*/result.json"))
+        results = list((self.project / ".docstunt-results").glob("*/result.json"))
         self.assertEqual(len(results), 2)
         self.assertEqual(len({result.parent for result in results}), 2)
         for result in results:

@@ -40,6 +40,12 @@ if args[0] != "run":
     state_file = pathlib.Path(os.environ["STATE_FILE"])
     state = state_file.read_text() if state_file.exists() else os.environ.get("WORKSHOP_STATE", "off")
     if command == "info":
+        if os.environ.get("INFO_ERROR"):
+            print(os.environ["INFO_ERROR"], file=sys.stderr)
+            sys.exit(1)
+        if state == "off":
+            print("error: workshop not launched", file=sys.stderr)
+            sys.exit(1)
         print("status:   " + state)
         sys.exit(0)
     if command in ("launch", "start"):
@@ -196,6 +202,26 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(response.returncode, 2, response.stderr)
         self.assertIn("Workshop name is required", response.stderr)
         self.assertEqual([args[0] for args in self.calls()], ["info", "changes", "tasks"])
+
+    def test_prepare_launches_on_real_cli_not_launched_error(self):
+        response = self.invoke("prepare", WORKSHOP_STATE="off", WORKSHOP_NAME="docstunt")
+        self.assertEqual(response.returncode, 0, response.stderr)
+        self.assertEqual(self.calls(), [["info", "docstunt"],
+                                       ["launch", "docstunt", "--verbose"],
+                                       ["info", "docstunt"]])
+        self.assertIn("status:   ready", response.stdout)
+
+    def test_prepare_does_not_launch_on_other_info_errors(self):
+        for error in ("error: cannot find workshop definition",
+                      "error: invalid workshop definition",
+                      "error: cannot connect to workshop daemon",
+                      "error: invalid definition: workshop not launched"):
+            with self.subTest(error=error):
+                (self.root / "calls").write_text("")
+                response = self.invoke("prepare", INFO_ERROR=error)
+                self.assertEqual(response.returncode, 2, response.stderr)
+                self.assertIn(error, response.stderr)
+                self.assertEqual([args[0] for args in self.calls()], ["info", "changes", "tasks"])
 
     def test_named_workshop_warn_generates_and_uploads(self):
         self.env["WORKSHOP_NAME"] = "documentation"

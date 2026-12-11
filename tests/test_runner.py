@@ -256,19 +256,6 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(self.info["completion_status"], "tester_failure")
         self.assertEqual(self.info["failure_category"], "tester_error")
 
-    def test_actions_run_adapter(self):
-        root = str(self.root)
-        response = self.invoke(
-            "actions-run", CALLER_REPO_DIR=str(self.project), TUTORIAL_PATH="tutorial.md",
-            SKILL_PATH="SKILL.md", OPENCODE_MODEL="opencode/big-pickle",
-            RUN_DIR=f"{root}/run", GITHUB_OUTPUT=f"{root}/output",
-            REPORT_FILE=f"{root}/report.md", TRANSCRIPT_FILE=f"{root}/transcript.log",
-            ENV_FILE=f"{root}/environment.txt",
-        )
-        self.assertEqual(response.returncode, 0, response.stderr)
-        self.assertIn("RESULT=pass", (self.root / "output").read_text())
-        self.assertTrue((self.root / "report.md").read_text().startswith("## Result: PASS"))
-
     def test_invalid_timeout(self):
         for value in ("0s", "-1s", "60", "nan"):
             with self.subTest(value=value):

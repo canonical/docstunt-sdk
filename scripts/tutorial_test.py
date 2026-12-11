@@ -487,87 +487,6 @@ def upload(args):
     return 0
 
 
-def actions_run(_args):
-    """Legacy composite-action adapter; the runner itself has no GitHub dependency."""
-    project = Path(os.environ["CALLER_REPO_DIR"]).resolve()
-    relative = ".tutorial-test-results/actions-" + os.urandom(8).hex()
-    environment = os.environ.copy()
-    environment["TUTORIAL_TEST_PROJECT_DIR"] = str(project)
-    environment["TUTORIAL_TEST_WORK_DIR"] = str(Path(os.environ["RUN_DIR"]).parent)
-    command = [sys.executable, str(SCRIPTS / "tutorial_test.py"), "run",
-               "--tutorial", os.environ["TUTORIAL_PATH"], "--skill", os.environ["SKILL_PATH"],
-               "--results-dir", relative, "--model", os.environ["OPENCODE_MODEL"]]
-    response = subprocess.run(command, env=environment, check=False)
-    directory = project / relative
-    result = "fail"
-    if (directory / "result.json").exists():
-        result = json.loads((directory / "result.json").read_text())["result"]
-    with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-        output.write(f"RESULT={result}\n")
-        for variable, filename in (("REPORT_FILE", "report.md"),
-                                   ("TRANSCRIPT_FILE", "transcript.log"),
-                                   ("ENV_FILE", "environment.txt")):
-            destination = Path(os.environ[variable])
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            source = directory / filename
-            if source.is_file():
-                shutil.copyfile(source, destination)
-            output.write(f"{variable}={destination}\n")
-    return response.returncode
-
-
-def actions_publish(_args):
-    """Render Actions summary/outputs around the shared report and ticket engine."""
-    report = Path(os.environ["REPORT_FILE"])
-    environment_file = Path(os.environ["ENV_FILE"])
-    reason = None
-    try:
-        result = normalize_report(report)
-    except (OSError, ValueError):
-        result = "fail"
-        reason = "The report file was missing or empty before publication. Inspect the execution transcript."
-    now = dt.datetime.now(dt.timezone.utc).isoformat()
-    repository = os.environ["GITHUB_REPOSITORY"]
-    run_url = (f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repository}"
-               f"/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}")
-    with tempfile.TemporaryDirectory(prefix="tutorial-ticket-") as temporary:
-        directory = Path(temporary)
-        if reason:
-            failure_report(directory / "report.md", reason)
-        else:
-            shutil.copyfile(report, directory / "report.md")
-        captured_environment = environment_file.read_text() if environment_file.is_file() else "Not captured\n"
-        (directory / "environment.txt").write_text(captured_environment + f"\n- CI run: {run_url}\n")
-        model = os.environ.get("OPENCODE_MODEL")
-        write_json(directory / "result.json", {
-            "schema_version": 1, "result": result, "started_at": now,
-            "tutorial": os.environ["TUTORIAL_PATH"],
-            "resolved_models": [model] if model else [],
-            "completion_status": "tester_failure" if reason else "completed",
-            "failure_category": ("invalid_report" if reason else
-                                 "tutorial_failure" if result == "fail" else "no_failure"),
-        })
-        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-            output.write(f"RESULT={result}\n")
-        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-            summary.write(f"# Tutorial test report\n\n- **Tutorial:** `{os.environ['TUTORIAL_PATH']}`\n"
-                          f"- **Result:** {result}\n- **Model:** {model or 'unknown'}\n"
-                          f"- **Date:** {now}\n- **Run:** {run_url}\n\n"
-                          + captured_environment + "\n" + (directory / "report.md").read_text())
-        if result == "pass":
-            return 0
-        labels = [label.strip() for label in os.environ.get("ISSUE_LABELS", "tutorial-test").split(",") if label.strip()]
-        # Preserve the existing action's label-creation behaviour, not the generic uploader's.
-        for label in labels:
-            subprocess.run(["gh", "label", "create", label, "--repo", repository, "--force"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-        generate(argparse.Namespace(results_dir=str(directory), label=labels))
-        upload(argparse.Namespace(results_dir=str(directory), repo=repository))
-        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-            output.write("ISSUE_URL=" + (directory / "issue-url.txt").read_text())
-    return 0
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -589,8 +508,6 @@ def main(argv=None):
     upload_parser.set_defaults(function=upload)
     commands.add_parser("self-check").set_defaults(function=lambda _: self_check())
     commands.add_parser("version").set_defaults(function=lambda _: print(VERSION) or 0)
-    commands.add_parser("actions-run", help=argparse.SUPPRESS).set_defaults(function=actions_run)
-    commands.add_parser("actions-publish", help=argparse.SUPPRESS).set_defaults(function=actions_publish)
     args = parser.parse_args(argv)
     if args.command == "run":
         def interrupted(_signum, _frame):

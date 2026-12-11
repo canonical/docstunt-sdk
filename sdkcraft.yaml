@@ -1,8 +1,8 @@
-name: tutorial-test
+name: docstunt
 adopt-info: runner
-title: Tutorial Test SDK
-source-code: https://github.com/canonical/tutorial-test-sdk
-issues: https://github.com/canonical/tutorial-test-sdk/issues
+title: DocStunt SDK
+source-code: https://github.com/canonical/docstunt-sdk
+issues: https://github.com/canonical/docstunt-sdk/issues
 build-base: ubuntu@26.04
 summary: Test executable documentation tutorials with OpenCode
 description: |
@@ -24,7 +24,7 @@ parts:
       for command in test-documentation generate-ticket upload-ticket; do
         install -Dm755 "$CRAFT_PART_SRC/scripts/$command" "$CRAFT_PART_INSTALL/bin/$command"
       done
-      install -Dm644 "$CRAFT_PART_SRC/scripts/tutorial_test.py" "$CRAFT_PART_INSTALL/bin/tutorial_test.py"
+      install -Dm644 "$CRAFT_PART_SRC/scripts/docstunt.py" "$CRAFT_PART_INSTALL/bin/docstunt.py"
       for asset in AGENTS.md opencode.json; do
         install -Dm644 "$CRAFT_PART_SRC/config/$asset" "$CRAFT_PART_INSTALL/config/$asset"
       done

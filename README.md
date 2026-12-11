@@ -1,11 +1,11 @@
-# Tutorial Test SDK for Workshop
+# DocStunt SDK for Workshop
 
 Tutorials drift over time: commands stop working, dependencies change,
 and tool updates make instructions outdated.
 Migrating a tutorial to a new platform or tool version
 can introduce further breakage.
 
-Tutorial Test uses AI to follow a tutorial’s instructions, check what works,
+DocStunt uses AI to follow a tutorial’s instructions, check what works,
 and report failures or suggested changes.
 Run it locally in Workshop to validate edits or migrations,
 or periodically in CI to catch drift.
@@ -44,7 +44,7 @@ Inputs and output directories are relative to `/project`.
 Tutorial commands run in a unique directory outside `/project`;
 the documentation checkout is not copied.
 Exit codes: `0` PASS/WARN, `1` tutorial failure, `2` tester failure.
-Artifacts default to `.tutorial-test-results/<unique-run>/`.
+Artifacts default to `.docstunt-results/<unique-run>/`.
 Explicit output directories must not already exist.
 Preserve this directory to review results.
 
@@ -117,5 +117,5 @@ Consult the prerequisite SDKs' documentation for their own interfaces.
 ## Documentation and guidance
 
 - [How-to guide](HOWTO.md)
-- [SPEC001](docs/specs/SPEC001%20-%20Tutorial%20Testing%20SDK%20for%20Canonical%20Workshop.md)
+- [SPEC001](docs/specs/SPEC001%20-%20DocStunt%20SDK%20for%20Canonical%20Workshop.md)
   — approved design and remaining integration requirements.

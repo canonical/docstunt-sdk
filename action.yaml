@@ -1,4 +1,4 @@
-name: Tutorial test
+name: DocStunt
 description: >-
   Launch or reuse a Workshop, test documentation, generate a ticket, and
   optionally publish it to GitHub. Collect the original results as artifacts.
@@ -17,11 +17,11 @@ inputs:
     description: Optional provider/model override; otherwise use the SDK default.
     required: false
   timeout:
-    description: Tutorial test timeout, such as 60m or 2h.
+    description: DocStunt test timeout, such as 60m or 2h.
     default: 60m
   results-dir:
     description: New results directory relative to the checkout. Use a different directory for each tutorial.
-    default: .tutorial-test-results/ci
+    default: .docstunt-results/ci
     required: false
   openrouter-api-key:
     description: Optional OpenRouter key; otherwise use existing Workshop authentication.
@@ -34,7 +34,7 @@ inputs:
     required: false
   issue-labels:
     description: Comma-separated existing labels for the generated ticket.
-    default: tutorial-test
+    default: docstunt
   github-token:
     description: Publication token. Required only when publishing a generated ticket.
     required: false
@@ -111,7 +111,7 @@ runs:
       run: |
         cd "$GITHUB_WORKSPACE" || exit 2
         # Validate before exposing the path to later steps or collecting artifacts.
-        RESULTS_DIR=${RESULTS_DIR:-.tutorial-test-results/ci}
+        RESULTS_DIR=${RESULTS_DIR:-.docstunt-results/ci}
         if [[ "$RESULTS_DIR" == /* || "$RESULTS_DIR" == *$'\n'* || "$RESULTS_DIR" == *$'\r'* ]]; then
           echo 'Results directory must be relative to the checkout without newlines.' >&2
           exit 2
@@ -127,8 +127,8 @@ runs:
           exit 2
         fi
         artifact_path=${directory#"$project/"}
-        artifact_path=${artifact_path#.tutorial-test-results/}
-        printf 'results-dir=%s\nartifact-name=tutorial-test-%s\n' \
+        artifact_path=${artifact_path#.docstunt-results/}
+        printf 'results-dir=%s\nartifact-name=docstunt-%s\n' \
           "$RESULTS_DIR" "${artifact_path//\//-}" >> "$GITHUB_OUTPUT"
         args=()
         if [[ -n "$OPENROUTER_API_KEY" ]]; then args+=(--env OPENROUTER_API_KEY); fi
@@ -214,7 +214,7 @@ runs:
         fi
         printf 'issue-url=%s\n' "$issue_url" >> "$GITHUB_OUTPUT"
         {
-          printf '# Tutorial test\n\n- **Test exit code:** %s\n' "$TEST_EXIT_CODE"
+          printf '# DocStunt\n\n- **Test exit code:** %s\n' "$TEST_EXIT_CODE"
           if result=$(jq -er '.result' < "$RESULTS_DIR/result.json"); then
             category=$(jq -r '.failure_category // "unavailable"' < "$RESULTS_DIR/result.json")
             printf -- '- **Result:** %s\n- **Failure category:** %s\n' "$result" "$category"
@@ -231,7 +231,7 @@ runs:
           printf '\n'
         } >> "$GITHUB_STEP_SUMMARY"
 
-    - name: Collect tutorial-test artifacts
+    - name: Collect DocStunt artifacts
       if: ${{ !cancelled() && steps.test.outputs.results-dir != '' }}
       uses: actions/upload-artifact@v7
       with:

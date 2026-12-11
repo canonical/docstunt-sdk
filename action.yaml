@@ -1,86 +1,248 @@
 name: Tutorial test
 description: >-
-  Test a documentation tutorial with an AI agent. The agent follows the
-  tutorial's commands in order on the runner and writes a structured report.
-  Publishes the report, environment details, and execution transcript as
-  artifacts, and opens a GitHub issue when the result is warn or fail.
-  Environment preparation (for example LXD) is the caller's responsibility.
+  Launch or reuse a Workshop, test documentation, generate a ticket, and
+  optionally publish it to GitHub. Collect the original results as artifacts.
 
 inputs:
   tutorial-path:
-    description: Path to the tutorial, relative to the checked-out caller repository.
+    description: Tutorial path relative to the checked-out documentation repository.
     required: true
   skill-path:
-    description: Path to the tutorial's SKILL.md, relative to the checked-out caller repository.
+    description: SKILL.md path relative to the checked-out documentation repository.
     required: true
-  model:
-    default: openrouter/moonshotai/kimi-k3
-    description: Model used to drive the tutorial tester, in provider/model form.
+  workshop-name:
+    description: Workshop to use. Required when the project has multiple Workshops.
     required: false
-  issue-labels:
-    default: tutorial-test
-    description: Comma-separated labels to apply to created issues.
+  model:
+    description: Optional provider/model override; otherwise use the SDK default.
+    required: false
+  timeout:
+    description: Tutorial test timeout, such as 60m or 2h.
+    default: 60m
+  results-dir:
+    description: New results directory relative to the checkout. Use a different directory for each tutorial.
+    default: .tutorial-test-results/ci
     required: false
   openrouter-api-key:
-    description: OpenRouter API key used by the AI tutorial tester.
-    required: true
+    description: Optional OpenRouter key; otherwise use existing Workshop authentication.
+    required: false
+  publish-ticket:
+    description: Publish a generated ticket to GitHub. Requires issues write permission.
+    default: 'false'
+  repository:
+    description: Target repository in OWNER/REPO form; defaults to the caller repository.
+    required: false
+  issue-labels:
+    description: Comma-separated existing labels for the generated ticket.
+    default: tutorial-test
   github-token:
-    description: >-
-      Token used to open issues. Pass secrets.GITHUB_TOKEN. The calling job
-      needs issues: write.
-    required: true
+    description: Publication token. Required only when publishing a generated ticket.
+    required: false
+  fail-on-error:
+    description: Fail the action on tutorial/tester failure after collecting results.
+    default: 'true'
 
 outputs:
   result:
-    description: The final tutorial-test result (pass, warn, or fail).
-    value: ${{ steps.report.outputs.RESULT }}
+    description: Tutorial result (pass, warn, or fail).
+    value: ${{ steps.test.outputs.result }}
+  exit-code:
+    description: Test exit code (0 PASS/WARN, 1 tutorial failure, 2 tester failure).
+    value: ${{ steps.test.outputs.exit-code }}
+  results-dir:
+    description: Results directory relative to the caller checkout.
+    value: ${{ steps.test.outputs.results-dir }}
   issue-url:
-    description: The URL of the issue created for a warn or fail result.
-    value: ${{ steps.report.outputs.ISSUE_URL }}
+    description: Published issue URL, including a URL recorded during a partial upload failure.
+    value: ${{ steps.report.outputs.issue-url }}
 
 runs:
   using: composite
   steps:
-    - name: Run the tutorial with an AI agent
+    - name: Install jq
+      shell: bash
+      run: sudo snap install jq
+
+    - name: Prepare Workshop
+      id: prepare
+      shell: bash
+      env:
+        WORKSHOP_NAME: ${{ inputs.workshop-name }}
+      run: |
+        cd "$GITHUB_WORKSPACE" || exit 2
+        args=()
+        if [[ -n "$WORKSHOP_NAME" ]]; then args+=("$WORKSHOP_NAME"); fi
+        diagnostics() {
+          status=$?
+          if [[ "$status" != 0 ]]; then
+            workshop changes || true
+            workshop tasks || true
+          fi
+        }
+        trap diagnostics EXIT
+        info=$(workshop info "${args[@]}")
+        printf '%s\n' "$info"
+        state=$(sed -n 's/^status:[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' <<< "$info")
+        case "$state" in
+          off) workshop launch "${args[@]}" --verbose ;;
+          stopped) workshop start "${args[@]}" ;;
+          ready) ;;
+          *) echo "Workshop is not available for testing (status: ${state:-unknown}); refusing to reset it." >&2
+             exit 2 ;;
+        esac
+        info=$(workshop info "${args[@]}")
+        printf '%s\n' "$info"
+        if ! grep -Eq '^status:[[:space:]]*ready[[:space:]]*$' <<< "$info"; then
+          echo 'Workshop did not reach ready status.' >&2
+          exit 2
+        fi
+
+    - name: Test documentation in Workshop
       id: test
       shell: bash
       env:
-        OPENROUTER_API_KEY: ${{ inputs.openrouter-api-key }}
-        OPENCODE_MODEL: ${{ inputs.model }}
-        CALLER_REPO_DIR: ${{ github.workspace }}
-        SHARED_TEST_DIR: ${{ github.action_path }}
-        RUN_DIR: ${{ runner.temp }}/tutorial-test-run
-        TRANSCRIPT_FILE: ${{ runner.temp }}/tutorial-test/transcript.log
-        REPORT_FILE: ${{ runner.temp }}/tutorial-test/report.md
-        ENV_FILE: ${{ runner.temp }}/tutorial-test/environment.txt
+        WORKSHOP_NAME: ${{ inputs.workshop-name }}
         TUTORIAL_PATH: ${{ inputs.tutorial-path }}
         SKILL_PATH: ${{ inputs.skill-path }}
-      run: "${{ github.action_path }}/scripts/run-tutorial-test.sh"
-      # Tutorial findings are reported through the summary, artifacts, and an
-      # issue; they should not make the caller's job red.
-      continue-on-error: true
+        MODEL: ${{ inputs.model }}
+        TEST_TIMEOUT: ${{ inputs.timeout }}
+        RESULTS_DIR: ${{ inputs.results-dir }}
+        OPENROUTER_API_KEY: ${{ inputs.openrouter-api-key }}
+      run: |
+        cd "$GITHUB_WORKSPACE" || exit 2
+        # Validate before exposing the path to later steps or collecting artifacts.
+        RESULTS_DIR=${RESULTS_DIR:-.tutorial-test-results/ci}
+        if [[ "$RESULTS_DIR" == /* || "$RESULTS_DIR" == *$'\n'* || "$RESULTS_DIR" == *$'\r'* ]]; then
+          echo 'Results directory must be relative to the checkout without newlines.' >&2
+          exit 2
+        fi
+        project=$(pwd -P)
+        directory=$(realpath -m -- "$RESULTS_DIR")
+        if [[ "$directory" != "$project/"* ]]; then
+          echo 'Results directory must be a subdirectory of the checkout.' >&2
+          exit 2
+        fi
+        if [[ -e "$directory" ]]; then
+          echo 'Results directory already exists; refusing to overwrite it.' >&2
+          exit 2
+        fi
+        artifact_path=${directory#"$project/"}
+        artifact_path=${artifact_path#.tutorial-test-results/}
+        printf 'results-dir=%s\nartifact-name=tutorial-test-%s\n' \
+          "$RESULTS_DIR" "${artifact_path//\//-}" >> "$GITHUB_OUTPUT"
+        args=()
+        if [[ -n "$OPENROUTER_API_KEY" ]]; then args+=(--env OPENROUTER_API_KEY); fi
+        if [[ -n "$WORKSHOP_NAME" ]]; then args+=("$WORKSHOP_NAME"); fi
+        args+=(-- test-documentation --tutorial "$TUTORIAL_PATH" --skill "$SKILL_PATH"
+          --results-dir "$RESULTS_DIR" --timeout "$TEST_TIMEOUT")
+        if [[ -n "$MODEL" ]]; then args+=(--model "$MODEL"); fi
+        status=0
+        workshop run "${args[@]}" || status=$?
+        if [[ "$status" != 0 && "$status" != 1 && "$status" != 2 ]]; then status=2; fi
+        if result=$(jq -er '.result' < "$RESULTS_DIR/result.json"); then
+          has_result=true
+        else
+          echo 'No usable result.json; inspect the test output.' >&2
+          result=fail
+          has_result=false
+          status=2
+        fi
+        printf 'result=%s\nhas-result=%s\nexit-code=%s\n' \
+          "$result" "$has_result" "$status" >> "$GITHUB_OUTPUT"
 
-    - name: Publish report and open an issue on failure
-      id: report
-      if: always()
+    - name: Generate ticket
+      if: ${{ !cancelled() && steps.test.outputs.has-result == 'true' }}
+      id: generate
       shell: bash
       env:
-        RESULT: ${{ steps.test.outputs.RESULT || 'fail' }}
-        REPORT_FILE: ${{ steps.test.outputs.REPORT_FILE || format('{0}/tutorial-test/report.md', runner.temp) }}
-        ENV_FILE: ${{ steps.test.outputs.ENV_FILE || format('{0}/tutorial-test/environment.txt', runner.temp) }}
-        TUTORIAL_PATH: ${{ inputs.tutorial-path }}
-        OPENCODE_MODEL: ${{ inputs.model }}
+        WORKSHOP_NAME: ${{ inputs.workshop-name }}
+        RESULTS_DIR: ${{ steps.test.outputs.results-dir }}
         ISSUE_LABELS: ${{ inputs.issue-labels }}
-        GH_TOKEN: ${{ inputs.github-token }}
-      run: "${{ github.action_path }}/scripts/report-to-issue.sh"
+      run: |
+        cd "$GITHUB_WORKSPACE" || exit 2
+        args=()
+        if [[ -n "$WORKSHOP_NAME" ]]; then args+=("$WORKSHOP_NAME"); fi
+        args+=(-- generate-ticket --results-dir "$RESULTS_DIR")
+        IFS=',' read -ra labels <<< "$ISSUE_LABELS"
+        for label in "${labels[@]}"; do
+          label="${label#"${label%%[![:space:]]*}"}"
+          label="${label%"${label##*[![:space:]]}"}"
+          if [[ -n "$label" ]]; then args+=(--label "$label"); fi
+        done
+        workshop run "${args[@]}"
 
-    - name: Upload tutorial-test artifacts
-      if: always()
+    - name: Upload ticket
+      id: upload
+      if: ${{ !cancelled() && inputs.publish-ticket == 'true' && steps.generate.outcome == 'success' }}
+      shell: bash
+      env:
+        WORKSHOP_NAME: ${{ inputs.workshop-name }}
+        RESULTS_DIR: ${{ steps.test.outputs.results-dir }}
+        TARGET_REPOSITORY: ${{ inputs.repository || github.repository }}
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: |
+        cd "$GITHUB_WORKSPACE" || exit 2
+        if [[ ! -f "$RESULTS_DIR/ticket.json" ]]; then
+          echo 'No ticket to upload'
+          exit 0
+        fi
+        if [[ -z "$GH_TOKEN" ]]; then
+          echo 'github-token is required to publish a ticket' >&2
+          exit 2
+        fi
+        args=(--env GH_TOKEN)
+        if [[ -n "$WORKSHOP_NAME" ]]; then args+=("$WORKSHOP_NAME"); fi
+        workshop run "${args[@]}" -- upload-ticket \
+          --results-dir "$RESULTS_DIR" --repo "$TARGET_REPOSITORY"
+
+    - name: Summarize results
+      if: ${{ !cancelled() && steps.test.outputs.results-dir != '' }}
+      id: report
+      shell: bash
+      env:
+        RESULTS_DIR: ${{ steps.test.outputs.results-dir }}
+        TEST_EXIT_CODE: ${{ steps.test.outputs.exit-code }}
+      run: |
+        cd "$GITHUB_WORKSPACE" || exit 2
+        issue_url=''
+        if [[ -f "$RESULTS_DIR/issue-url.txt" ]]; then
+          issue_url=$(cat "$RESULTS_DIR/issue-url.txt")
+          if [[ "$issue_url" == *$'\n'* || "$issue_url" == *$'\r'* ]]; then
+            echo 'Invalid multiline issue URL' >&2
+            exit 2
+          fi
+        fi
+        printf 'issue-url=%s\n' "$issue_url" >> "$GITHUB_OUTPUT"
+        {
+          printf '# Tutorial test\n\n- **Test exit code:** %s\n' "$TEST_EXIT_CODE"
+          if result=$(jq -er '.result' < "$RESULTS_DIR/result.json"); then
+            category=$(jq -r '.failure_category // "unavailable"' < "$RESULTS_DIR/result.json")
+            printf -- '- **Result:** %s\n- **Failure category:** %s\n' "$result" "$category"
+          else
+            printf '\nNo usable result.json was produced. Inspect the test step for a Workshop or tester error.\n'
+          fi
+          if [[ -n "$issue_url" ]]; then
+            printf -- '- **Issue:** %s\n' "$issue_url"
+          fi
+          if [[ -f "$RESULTS_DIR/report.md" ]]; then
+            printf '\n'
+            cat "$RESULTS_DIR/report.md"
+          fi
+          printf '\n'
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Collect tutorial-test artifacts
+      if: ${{ !cancelled() && steps.test.outputs.results-dir != '' }}
       uses: actions/upload-artifact@v7
       with:
-        name: tutorial-test-${{ github.run_id }}-${{ github.run_attempt }}
-        path: |
-          ${{ steps.test.outputs.REPORT_FILE || format('{0}/tutorial-test/report.md', runner.temp) }}
-          ${{ steps.test.outputs.ENV_FILE || format('{0}/tutorial-test/environment.txt', runner.temp) }}
-          ${{ steps.test.outputs.TRANSCRIPT_FILE || format('{0}/tutorial-test/transcript.log', runner.temp) }}
+        name: ${{ steps.test.outputs.artifact-name }}
+        path: ${{ github.workspace }}/${{ steps.test.outputs.results-dir }}/
+        include-hidden-files: true
         if-no-files-found: warn
+
+    - name: Apply test exit status
+      if: ${{ !cancelled() && inputs.fail-on-error == 'true' && steps.test.outputs.exit-code != '' }}
+      shell: bash
+      env:
+        TEST_EXIT_CODE: ${{ steps.test.outputs.exit-code }}
+      run: exit "$TEST_EXIT_CODE"

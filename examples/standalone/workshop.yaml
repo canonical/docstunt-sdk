@@ -1,0 +1,24 @@
+# Launch here, then remount your documentation checkout at /documentation.
+name: tutorial-test-standalone
+base: ubuntu@26.04
+sdks:
+  - name: opencode
+    channel: "2/stable"
+  - name: tutorial-test
+    channel: "latest/edge"
+    plugs:
+      documentation:
+        interface: mount
+        workshop-target: /documentation
+  - name: gh-cli
+    channel: "latest/stable"
+actions:
+  test-documentation: |
+    cd /documentation || exit 2
+    TUTORIAL_TEST_PROJECT_DIR=/documentation test-documentation "$@"
+  generate-ticket: |
+    cd /documentation || exit 2
+    generate-ticket "$@"
+  upload-ticket: |
+    cd /documentation || exit 2
+    upload-ticket "$@"

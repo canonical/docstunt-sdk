@@ -18,6 +18,8 @@ or automate the full pipeline.
 
 See [HOWTO.md](HOWTO.md) for tutorial testing, CI recipes, and SDK development.
 The reference definition is in [examples/workshop.yaml](examples/workshop.yaml).
+To try it without adding a definition to your documentation checkout,
+see [the standalone Workshop](HOWTO.md#use-the-standalone-workshop).
 
 ## Development and release branches
 

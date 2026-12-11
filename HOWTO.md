@@ -50,6 +50,40 @@ If you omit `--results-dir` when testing,
 the tester creates a unique directory and prints its path.
 Pass that path to `generate-ticket` and `upload-ticket` using `--results-dir`.
 
+### Use the standalone Workshop
+
+To try Tutorial Test without adding a Workshop definition to your documentation,
+use [`examples/standalone/workshop.yaml`](examples/standalone/workshop.yaml).
+
+The standalone actions read tutorials and skills from `/documentation`,
+which is backed by `$DOCS_DIR` after remounting.
+The paths in the command below are relative to that mounted checkout:
+`docs/tutorials/example.md` means `$DOCS_DIR/docs/tutorials/example.md`.
+Results are also written there, not in the standalone definition's directory.
+
+```bash
+DOCS_DIR=$(realpath /path/to/documentation)
+cd /path/to/tutorial-test-sdk/examples/standalone
+
+workshop launch
+workshop stop
+workshop remount tutorial-test-standalone/tutorial-test:documentation "$DOCS_DIR"
+workshop start
+
+workshop run --env OPENROUTER_API_KEY -- test-documentation \
+  --tutorial docs/tutorials/example.md \
+  --skill docs/tutorials/example/SKILL.md \
+  --results-dir .tutorial-test-results/example \
+  --model openrouter/moonshotai/kimi-k3 --timeout 60m
+```
+
+The definition adds a `documentation` mount plug to the Tutorial Test SDK
+for this Workshop only.
+
+All three actions use `/documentation` as their working directory.
+Use the ticket commands below from the standalone directory as well.
+Follow the gh-cli authentication guide before publishing.
+
 ### Watch progress
 
 Every run prints startup milestones, the artifact directory,

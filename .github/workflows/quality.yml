@@ -22,12 +22,9 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Test runner contracts
+      - name: Test runner and action contracts
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
-      - name: Test Actions reporting compatibility
-        run: bash tests/test-tutorial-test.sh
       - name: Lint shell entry points and hooks
         run: |
           shellcheck scripts/test-documentation scripts/generate-ticket \
-            scripts/upload-ticket scripts/run-tutorial-test.sh \
-            scripts/report-to-issue.sh hooks/setup-base hooks/check-health
+            scripts/upload-ticket hooks/setup-base hooks/check-health

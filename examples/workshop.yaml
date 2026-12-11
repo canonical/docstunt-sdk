@@ -4,7 +4,8 @@ base: ubuntu@26.04
 sdks:
   - name: opencode
     channel: "2/stable"
-  - name: try-tutorial-test
+  - name: tutorial-test
+    channel: "latest/edge"
   - name: gh-cli
     channel: "latest/stable"
 actions:

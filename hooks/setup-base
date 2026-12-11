@@ -2,6 +2,6 @@
 set -euo pipefail
 apt-get update
 apt-get install -y --no-install-recommends python3
-cat > /etc/profile.d/tutorial-test.sh <<EOF
+cat > /etc/profile.d/docstunt.sh <<EOF
 export PATH="$SDK/bin:\$PATH"
 EOF

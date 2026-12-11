@@ -23,7 +23,7 @@ root = Path("search-data")
 root.mkdir()
 for number in range(100):
     lines = [f"record {line:04d} file {number:03d}\n" for line in range(1000)]
-    lines[500] = "needle: tutorial-test\n"
+    lines[500] = "needle: docstunt\n"
     (root / f"file-{number:03d}.txt").write_text("".join(lines))
 print("Created 100 files, each containing one matching line.")
 PY
@@ -38,8 +38,8 @@ Created 100 files, each containing one matching line.
 ## 3. Search and compare results
 
 ```bash
-LC_ALL=C grep -rFn -- 'needle: tutorial-test' search-data | LC_ALL=C sort > grep-results.txt
-LC_ALL=C rg --no-config --color never --no-heading -n -F -- 'needle: tutorial-test' search-data | LC_ALL=C sort > rg-results.txt
+LC_ALL=C grep -rFn -- 'needle: docstunt' search-data | LC_ALL=C sort > grep-results.txt
+LC_ALL=C rg --no-config --color never --no-heading -n -F -- 'needle: docstunt' search-data | LC_ALL=C sort > rg-results.txt
 diff -u grep-results.txt rg-results.txt
 wc -l < rg-results.txt
 ```
@@ -53,8 +53,8 @@ python3 - <<'PY'
 import subprocess
 import time
 commands = {
-    "grep": ["grep", "-rFn", "--", "needle: tutorial-test", "search-data"],
-    "rg": ["rg", "--no-config", "--color", "never", "--no-heading", "-n", "-F", "--", "needle: tutorial-test", "search-data"],
+    "grep": ["grep", "-rFn", "--", "needle: docstunt", "search-data"],
+    "rg": ["rg", "--no-config", "--color", "never", "--no-heading", "-n", "-F", "--", "needle: docstunt", "search-data"],
 }
 for name, command in commands.items():
     start = time.perf_counter()

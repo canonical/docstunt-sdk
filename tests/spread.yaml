@@ -1,11 +1,11 @@
-project: tutorial-test
+project: docstunt
 path: /home/ubuntu/project
 exclude:
   - .git
   - __pycache__
   - scripts/__pycache__
   - tests/__pycache__
-  - tests/fixtures/ripgrep/.tutorial-test-results
+  - tests/fixtures/ripgrep/.docstunt-results
   - tests/fixtures/ripgrep/.workshop.lock
 backends:
   lxd:
@@ -15,6 +15,6 @@ backends:
           vm: true
 suites:
   main/:
-    summary: Test the tutorial tester SDK inside Workshop without model calls
+    summary: Test the DocStunt SDK inside Workshop without model calls
     environment:
       BASE/resolute: ubuntu@26.04

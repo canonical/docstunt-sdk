@@ -80,9 +80,16 @@ runs:
           fi
         }
         trap diagnostics EXIT
-        info=$(workshop info "${args[@]}")
-        printf '%s\n' "$info"
-        state=$(sed -n 's/^status:[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' <<< "$info")
+        if info=$(workshop info "${args[@]}" 2>&1); then
+          printf '%s\n' "$info"
+          state=$(sed -n 's/^status:[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' <<< "$info")
+        elif [[ "$info" == 'error: workshop not launched' ]]; then
+          # An unlaunched Workshop has no info output; launch it below.
+          state=off
+        else
+          printf '%s\n' "$info" >&2
+          exit 2
+        fi
         case "$state" in
           off) workshop launch "${args[@]}" --verbose ;;
           stopped) workshop start "${args[@]}" ;;

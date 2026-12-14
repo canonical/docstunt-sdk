@@ -17,7 +17,8 @@ those are not redefined by this SDK.
 
 Copy/adapt [`examples/workshop.yaml`](examples/workshop.yaml)
 as that repository's `workshop.yaml`.
-Tutorial and supplemental instructions paths are relative to that repository,
+Local tutorial and supplemental instructions paths
+are relative to that repository,
 not to the location of this SDK’s source:
 
 For OpenRouter, securely set `OPENROUTER_API_KEY` in your host environment
@@ -42,7 +43,7 @@ No supplemental instructions file is needed for a first run.
 DocStunt uses its general tester instructions by default.
 Add `--instructions docs/tutorials/example/instructions.md`
 for tutorial-specific guidance;
-when provided, the file must exist inside the documentation checkout.
+local files must exist inside the documentation checkout.
 DocStunt does not automatically discover or generate supplemental instructions.
 The file is ordinary Markdown; no particular filename or metadata is required.
 OpenCode loads it alongside DocStunt's built-in `DocStunt.md` instructions.
@@ -58,16 +59,19 @@ If you omit `--results-dir` when testing,
 the tester creates a unique directory and prints its path.
 Pass that path to `generate-ticket` and `upload-ticket` using `--results-dir`.
 
+The tutorial and optional `--instructions` also accept HTTP(S) URLs
+to raw Markdown, not rendered GitHub file pages or HTML documentation pages.
+
 ### Use the standalone Workshop
 
 To try DocStunt without adding a Workshop definition to your documentation,
 use [`examples/standalone/workshop.yaml`](examples/standalone/workshop.yaml).
 
-The standalone actions read tutorials and instructions from `/documentation`,
+The standalone actions use `/documentation`,
 which is backed by `$DOCS_DIR` after remounting.
-The paths in the command below are relative to that mounted checkout:
-`docs/tutorials/example.md` means `$DOCS_DIR/docs/tutorials/example.md`.
-Results are also written there, not in the standalone definition's directory.
+The example below downloads a tutorial from a raw Markdown URL
+and saves results under `$DOCS_DIR/.docstunt-results/example`.
+Local input paths are relative to that mounted checkout instead.
 
 ```bash
 DOCS_DIR=$(realpath /path/to/documentation)
@@ -79,7 +83,7 @@ workshop remount docstunt-standalone/docstunt:documentation "$DOCS_DIR"
 workshop start
 
 workshop run --env OPENROUTER_API_KEY -- test-tutorial \
-  docs/tutorials/example.md \
+  https://raw.githubusercontent.com/OWNER/REPO/main/docs/tutorial.md \
   --results-dir .docstunt-results/example \
   --model openrouter/moonshotai/kimi-k3 --timeout 60m
 ```
@@ -207,6 +211,8 @@ jobs:
 
 Configure `OPENROUTER_API_KEY` as a repository secret before running the workflow.
 The optional `instructions-path` input supplies tutorial-specific guidance.
+Both `tutorial-path` and `instructions-path` accept raw Markdown HTTP(S) URLs
+as well as local paths.
 Leave it unset for a first run with only DocStunt's general instructions.
 
 With multiple Workshops,

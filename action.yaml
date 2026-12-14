@@ -5,10 +5,10 @@ description: >-
 
 inputs:
   tutorial-path:
-    description: Tutorial path relative to the checked-out documentation repository.
+    description: Tutorial file relative to the checkout or HTTP(S) URL to raw Markdown.
     required: true
   instructions-path:
-    description: Optional tutorial-specific instructions file relative to the checked-out documentation repository.
+    description: Optional instructions file relative to the checkout or HTTP(S) URL to raw Markdown.
     required: false
   workshop-name:
     description: Workshop to use. Required when the project has multiple Workshops.

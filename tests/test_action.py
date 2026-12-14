@@ -257,6 +257,14 @@ class ActionTests(unittest.TestCase):
         instructions_input = action.split("  instructions-path:\n", 1)[1].split("  workshop-name:", 1)[0]
         self.assertIn("required: false", instructions_input)
 
+    def test_markdown_urls_are_forwarded_unchanged(self):
+        tutorial = "https://example.com/tutorial.md?revision=one"
+        instructions = "https://example.com/notes.md"
+        self.run_test(TUTORIAL_PATH=tutorial, INSTRUCTIONS_PATH=instructions)
+        args = self.calls()[0]
+        self.assertEqual(args[3], tutorial)
+        self.assertEqual(args[args.index("--instructions") + 1], instructions)
+
     def test_multiple_invocations_require_different_results_directories(self):
         self.run_test()
         first_artifact = self.outputs()["artifact-name"]

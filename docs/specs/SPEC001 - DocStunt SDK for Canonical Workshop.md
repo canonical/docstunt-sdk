@@ -173,8 +173,8 @@ and upload remain separate scripts.
 
 | Input | Requirement |
 |---|---|
-| `TUTORIAL` | Required positional tutorial file path relative to `/project`. |
-| `--instructions` | Optional supplemental Markdown instructions path relative to `/project`; omitted runs use only `DocStunt.md`, with no automatic discovery or generation of supplemental instructions. |
+| `TUTORIAL` | Required positional tutorial file path relative to `/project`, or HTTP(S) URL to raw Markdown. |
+| `--instructions` | Optional supplemental Markdown instructions path relative to `/project` or HTTP(S) raw Markdown URL; omitted runs use only `DocStunt.md`, with no automatic discovery or generation of supplemental instructions. |
 | `--results-dir` | Optional results directory relative to `/project`; defaults to a unique run directory under `.docstunt-results/`. |
 | `--model` | Optional provider/model override; when omitted, let OpenCode resolve its default model. |
 | `--timeout` | Optional positive duration; defaults to `60m`. |
@@ -183,8 +183,8 @@ and upload remain separate scripts.
 The runner must:
 
 1. Validate paths and options before invoking OpenCode.
-2. Reject tutorial or instructions paths resolving outside `/project`.
-3. Preserve access to files referenced by the supplemental instructions.
+2. Reject local tutorial or instructions paths resolving outside `/project`.
+3. Preserve access to files referenced by local supplemental instructions.
 4. Create a unique working directory and avoid overwriting previous outputs.
 5. Apply the packaged testing configuration and instructions.
 6. Start a new, noninteractive agent session.
@@ -192,6 +192,17 @@ The runner must:
 8. Enforce the timeout and terminate the execution session on expiry.
 9. Validate and normalize the report.
 10. Print the final result and artifact location.
+
+Remote inputs must be fetched before invoking OpenCode, with a 30-second network
+timeout, a 2 MiB limit per file, and a bounded HTTP(S)-only redirect chain.
+Accept UTF-8 raw Markdown served as `text/markdown`, `text/x-markdown`, or
+`text/plain`; reject HTML pages, binary, empty, and compressed responses.
+Keep exact downloaded snapshots under the run's `inputs/` directory,
+and record requested/final URLs, snapshot paths, and checksums in `sources`.
+Interpret relative links against the final source URL, without crawling or
+automatically downloading supporting files.
+Download failures must produce tester-failure artifacts with `input_error`,
+not be classified as tutorial defects.
 
 The runner must not install or update OpenCode, depend on GitHub Actions
 environment variables, or automatically publish an issue.
@@ -347,7 +358,7 @@ tutorial itself is broken. Preserve partial output for diagnosis.
 
 `failure_category` is always a named value in newly generated results:
 `no_failure`, `tutorial_failure`, `agent_error`, `invalid_report`, `timeout`,
-`interrupted`, or `tester_error`. A WARN assessment can contain actionable
+`interrupted`, `input_error`, or `tester_error`. A WARN assessment can contain actionable
 feedback without a failure, so it uses `no_failure`. Ticket rendering accepts
 older results containing a null/missing category and derives a display value
 from their result and completion status without rewriting those files.

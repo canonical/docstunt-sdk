@@ -2,6 +2,8 @@
 
 import argparse
 import datetime as dt
+import hashlib
+import http.client
 import json
 import math
 import os
@@ -14,12 +16,89 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 VERSION = "0.1.0"
 SCRIPTS = Path(__file__).resolve().parent
 # Both source scripts/ and installed bin/ sit beside the config/ directory.
 ASSETS = SCRIPTS.parent / "config"
 HEADINGS = ["## Steps performed", "## Findings", "## Suggested changes"]
+DOWNLOAD_TIMEOUT = 30
+DOWNLOAD_MAX_BYTES = 2 * 1024 * 1024
+DOWNLOAD_MAX_REDIRECTS = 5
+
+
+def input_is_url(value):
+    return bool(urlsplit(value).scheme)
+
+
+def validate_url(value):
+    parsed = urlsplit(value)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("Remote inputs require an HTTP(S) URL to raw Markdown")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("Input URLs must not contain embedded credentials")
+    if any(character.isspace() or ord(character) < 32 for character in value):
+        raise ValueError("Input URLs must not contain whitespace or control characters")
+    _ = parsed.port  # Validate malformed port numbers before making a request.
+
+
+class MarkdownRedirectHandler(HTTPRedirectHandler):
+    max_redirections = DOWNLOAD_MAX_REDIRECTS
+
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        validate_url(new_url)
+        return super().redirect_request(request, response, code, message, headers, new_url)
+
+
+def download_markdown(value, output, kind, sources):
+    """Fetch one bounded, UTF-8 Markdown snapshot; never crawl supporting files."""
+    source = sources[kind] = {"url": value}
+    validate_url(value)
+    request = Request(value, headers={
+        "Accept": "text/markdown, text/x-markdown, text/plain",
+        "User-Agent": f"DocStunt/{VERSION}",
+    })
+    deadline = time.monotonic() + DOWNLOAD_TIMEOUT
+    try:
+        with build_opener(MarkdownRedirectHandler()).open(request, timeout=DOWNLOAD_TIMEOUT) as response:
+            source["final_url"] = response.url
+            content_type = response.headers.get_content_type()
+            source["content_type"] = content_type
+            if content_type not in {"text/markdown", "text/x-markdown", "text/plain"}:
+                raise ValueError("URL must return raw Markdown, not HTML or binary content")
+            if response.headers.get("Content-Encoding", "identity").lower() != "identity":
+                raise ValueError("Compressed remote inputs are not supported; use a raw Markdown URL")
+            expected_length = response.headers.get("Content-Length")
+            if expected_length is not None and int(expected_length) > DOWNLOAD_MAX_BYTES:
+                raise ValueError("Remote Markdown exceeds the 2 MiB size limit")
+            data = bytearray()
+            while True:
+                if time.monotonic() >= deadline:
+                    raise ValueError("Remote Markdown download timed out")
+                chunk = response.read1(min(65536, DOWNLOAD_MAX_BYTES + 1 - len(data)))
+                if not chunk:
+                    break
+                data.extend(chunk)
+                if len(data) > DOWNLOAD_MAX_BYTES:
+                    raise ValueError("Remote Markdown exceeds the 2 MiB size limit")
+            if expected_length is not None and len(data) != int(expected_length):
+                raise ValueError("Remote Markdown download was incomplete")
+    except (OSError, http.client.HTTPException) as exc:
+        raise ValueError(f"Cannot download {kind} Markdown: {exc}") from exc
+    text = data.decode("utf-8-sig")
+    if not text.strip() or any(ord(character) < 32 and character not in "\n\r\t" for character in text):
+        raise ValueError("Remote input must contain nonempty UTF-8 Markdown, not binary content")
+    if re.match(r"\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html|<html\b|<head\b|<body\b)", text, re.I):
+        raise ValueError("URL returned an HTML page; use a raw Markdown URL")
+    inputs = output / "inputs"
+    inputs.mkdir(exist_ok=True, mode=0o700)
+    destination = inputs / f"{kind}.md"
+    destination.write_bytes(data)
+    source["file"] = destination.relative_to(output).as_posix()
+    source["sha256"] = hashlib.sha256(data).hexdigest()
+    return destination
 
 
 def write_json(path, value):
@@ -286,8 +365,9 @@ def resolved_models(sessions, cwd, environment):
 
 def run(args):
     project = Path(os.environ.get("DOCSTUNT_PROJECT_DIR", "/project")).resolve(strict=True)
-    tutorial = project_path(project, args.tutorial, file=True)
-    instructions = project_path(project, args.instructions, file=True) if args.instructions else None
+    tutorial = None if input_is_url(args.tutorial) else project_path(project, args.tutorial, file=True)
+    instructions = (project_path(project, args.instructions, file=True)
+                    if args.instructions and not input_is_url(args.instructions) else None)
     output = project_path(project, args.results_dir or (
         ".docstunt-results/" + dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S-")
         + os.urandom(4).hex()
@@ -316,6 +396,14 @@ def run(args):
     reason = None
     version = "unavailable"
     try:
+        if input_is_url(args.tutorial) or (args.instructions and input_is_url(args.instructions)):
+            info["sources"] = {}
+            info["failure_category"] = "input_error"
+            if input_is_url(args.tutorial):
+                tutorial = download_markdown(args.tutorial, output, "tutorial", info["sources"])
+            if args.instructions and input_is_url(args.instructions):
+                instructions = download_markdown(args.instructions, output, "instructions", info["sources"])
+            info["failure_category"] = None
         if not shutil.which("opencode"):
             raise ValueError("OpenCode is not on PATH; include the opencode SDK before docstunt")
         probe = subprocess.run(["opencode", "--version"], capture_output=True, text=True, timeout=5)
@@ -345,14 +433,25 @@ def run(args):
             # existing login from taking precedence without modifying the user's DB.
             environment["OPENCODE_DB"] = str(work / "opencode.db")
         supplemental_instructions = (
-            f"Apply the supplemental instructions at {json.dumps(str(instructions))}; "
-            "supporting files stay beside that file. "
+            f"Apply the supplemental instructions at {json.dumps(str(instructions))}. "
             if instructions else "No tutorial-specific instructions were supplied; use only the general tester instructions. "
         )
+        remote_context = ""
+        for kind, source in info.get("sources", {}).items():
+            remote_context += (
+                f"The {kind} snapshot was fetched from {json.dumps(source['final_url'])}. "
+                "Resolve relative links against that source URL, not the snapshot directory. "
+            )
+        if remote_context:
+            remote_context += (
+                "Linked pages and supporting files have not been downloaded. "
+                "Do not crawl or fetch them automatically; if required input is unavailable, report the blocker. "
+            )
         prompt = (
             f"Follow the tutorial at {json.dumps(str(tutorial))} exactly, step by step. "
             f"Apply the instructions at {json.dumps(str(ASSETS / 'DocStunt.md'))}. "
             f"{supplemental_instructions}"
+            f"{remote_context}"
             "Treat those source files as inputs: do not modify them. Execute commands "
             "from your current working directory, not /project. Do not silently fix "
             f"the tutorial. Write exactly one final report to {json.dumps(str(report))}. "
@@ -400,6 +499,8 @@ def run(args):
     # Scrub directly injected credentials from the report as well as transcript.
     report.write_text(redact(report.read_text(), os.environ))
     info["finished_at"] = dt.datetime.now(dt.timezone.utc).isoformat()
+    if (output / "inputs").is_dir():
+        info["artifacts"]["inputs"] = "inputs/"
     try:
         ubuntu = Path("/etc/os-release").read_text()
     except OSError:
@@ -440,7 +541,8 @@ def generate(args):
     report = directory / "report.md"
     if normalize_report(report, write=False) != info["result"]:
         raise ValueError("Report and result.json disagree")
-    name = Path(info["tutorial"]).stem
+    tutorial = info["tutorial"]
+    name = Path(urlsplit(tutorial).path if input_is_url(tutorial) else tutorial).stem or "tutorial"
     kind = ("tester failure" if info["completion_status"] != "completed" else
             "failing" if info["result"] == "fail" else "feedback")
     title = f"DocStunt {kind}: {name}"
@@ -500,8 +602,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     run_parser = commands.add_parser("run", description="Test a tutorial with OpenCode V2")
-    run_parser.add_argument("tutorial", metavar="TUTORIAL", help="Tutorial file path relative to the project")
-    run_parser.add_argument("--instructions", help="Optional tutorial-specific instructions file relative to the project")
+    run_parser.add_argument("tutorial", metavar="TUTORIAL", help="Tutorial file relative to the project or HTTP(S) raw Markdown URL")
+    run_parser.add_argument("--instructions", help="Optional instructions file relative to the project or HTTP(S) raw Markdown URL")
     run_parser.add_argument("--results-dir", help="Create a new run directory (default: a unique .docstunt-results/ subdirectory)")
     run_parser.add_argument("--model")
     run_parser.add_argument("--timeout", type=duration, default=3600)

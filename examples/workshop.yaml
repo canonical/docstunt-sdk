@@ -1,10 +1,10 @@
 # Copy/adapt this definition into the documentation repository being tested.
-name: tutorial-test
+name: docstunt
 base: ubuntu@26.04
 sdks:
   - name: opencode
     channel: "2/stable"
-  - name: tutorial-test
+  - name: docstunt
     channel: "latest/edge"
   - name: gh-cli
     channel: "latest/stable"

@@ -1,6 +1,6 @@
 | Index | SPEC001 |  |  |
 | :---- | :---- | :---- | :---- |
-| Title | Tutorial Testing SDK for Canonical Workshop |  |  |
+| Title | DocStunt SDK for Canonical Workshop |  |  |
 | **Type** | **Author(s)** | **Status** | **Created** |
 | Standards | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Approved | 2026-12-04 |
 |  | **Reviewer(s)** | **Status** | **Date** |
@@ -9,7 +9,7 @@
 # Abstract
 
 Provide a reusable Canonical Workshop SDK for AI-driven documentation tutorial
-testing, based on the existing [`tutorial-test/` implementation](https://github.com/canonical/robotics-actions-workflows/tree/feat/tutorial-test-with-ai/tutorial-test).
+testing, implemented in the [DocStunt SDK repository](https://github.com/canonical/docstunt-sdk).
 Documentation repositories supply their tutorials, tutorial-specific skills,
 and Workshop definitions.
 The SDK supplies the shared testing behaviour, execution tooling,
@@ -84,13 +84,13 @@ engine.
 |---|---|
 | Documentation repository | Tutorials, tutorial-specific skills and supporting files, Workshop definition, tutorial selection, environment prerequisites. |
 | `opencode` SDK | OpenCode executable and its persistent configuration/data interfaces. |
-| Tutorial Test SDK | Shared instructions, runner configuration, execution, validation, artifacts, ticket generation and upload scripts. |
+| DocStunt SDK | Shared instructions, runner configuration, execution, validation, artifacts, ticket generation and upload scripts. |
 | Optional `gh-cli` SDK | GitHub CLI executable for issue publication inside Workshop. |
 | Future CI integration | Workshop lifecycle, secret injection, invocation, artifact collection, and publication policy. |
 
 Consumers must explicitly include the OpenCode SDK in their Workshop definition.
 Reference and fixture definitions select its `"2/stable"` channel.
-The Tutorial Test SDK does not bundle OpenCode or install another SDK
+The DocStunt SDK does not bundle OpenCode or install another SDK
 transitively.
 
 Issue publication additionally requires `gh` on `PATH`. The reference publishing
@@ -152,7 +152,7 @@ The primary user entry point is a Workshop action named `test-documentation`:
 workshop run -- test-documentation \
   --tutorial docs/tutorials/example.md \
   --skill docs/tutorials/example/SKILL.md \
-  --results-dir .tutorial-test-results/example \
+  --results-dir .docstunt-results/example \
   --verbose
 ```
 
@@ -176,7 +176,7 @@ and upload remain separate scripts.
 |---|---|
 | `--tutorial` | Required tutorial file path relative to `/project`. |
 | `--skill` | Required `SKILL.md` path relative to `/project`. |
-| `--results-dir` | Optional results directory relative to `/project`; defaults to a unique run directory under `.tutorial-test-results/`. |
+| `--results-dir` | Optional results directory relative to `/project`; defaults to a unique run directory under `.docstunt-results/`. |
 | `--model` | Optional provider/model override; when omitted, let OpenCode resolve its default model. |
 | `--timeout` | Optional positive duration; defaults to `60m`. |
 | `--verbose` | Show live model steps, completed tool calls and output, and elapsed-time heartbeats on stderr. |
@@ -248,7 +248,7 @@ may optionally share an existing host OpenCode data directory through its mount
 interface. Initial login, when needed, uses OpenCode’s native authentication
 commands directly, as documented in `HOWTO.md`.
 
-The Tutorial Test SDK must not implement its own credential store.
+The DocStunt SDK must not implement its own credential store.
 
 ### CI use
 
@@ -415,7 +415,7 @@ write permissions, so publication must respect those restrictions.
 Store SDK-specific material under:
 
 ```text
-tutorial-test-sdk/
+docstunt-sdk/
   sdkcraft.yaml
   VERSION
   config/
@@ -460,7 +460,7 @@ for the SDK source. The ripgrep fixture retains its separate test definition.
 
 The SDK’s `README.md` links to `HOWTO.md`. The guide covers:
 
-- Shared prerequisites, required OpenCode and Tutorial Test SDKs, optional
+- Shared prerequisites, required OpenCode and DocStunt SDKs, optional
   `gh-cli`, and tutorial/skill paths under `/project`.
 - Local testing: launch Workshop, authenticate with OpenCode, run a test,
   inspect artifacts, generate a ticket, and optionally upload it.
@@ -515,7 +515,7 @@ must explain that caching, startup overhead, and machine load can affect timing;
 it must not promise that either tool is always faster.
 
 The fixture Workshop uses Ubuntu 26.04 on amd64 and composes the OpenCode SDK
-with the Tutorial Test SDK under development. It must not preinstall ripgrep:
+with the DocStunt SDK under development. It must not preinstall ripgrep:
 installation is a tutorial step. Neither `gh-cli` nor a GitHub token is required
 for execution or ticket-generation testing.
 
@@ -560,7 +560,7 @@ The implementation is ready for review when:
   without creating real issues.
 - An explicit integration test verifies issue publication before claiming it
   supported.
-- Existing tutorial-test action regression coverage remains passing.
+- Existing DocStunt action regression coverage remains passing.
 - Both the local and CI execution paths documented in `HOWTO.md` have been
   exercised successfully.
 
@@ -579,9 +579,7 @@ The implementation is ready for review when:
 
 # Resources
 
-- [Original reusable workflow](https://github.com/canonical/robotics-actions-workflows/blob/feat/tutorial-test-with-ai/.github/workflows/tutorial-test.yaml)
-- [Original implementation](https://github.com/canonical/robotics-actions-workflows/tree/feat/tutorial-test-with-ai/tutorial-test)
-- [Standalone SDK repository](https://github.com/canonical/tutorial-test-sdk)
+- [Standalone SDK repository](https://github.com/canonical/docstunt-sdk)
 - [Canonical OpenCode SDK](https://github.com/canonical/opencode-sdk)
 - `gh-cli` SDK listing supplied by the user: version `2.106.1`, publisher Michael
   Croft-White
@@ -603,12 +601,12 @@ The implementation is ready for review when:
 | 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Removed the redundant authentication helper; local runs use an injected API key or existing OpenCode authentication, with native login documented in the How-to guide. |
 | 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Selected OpenCode SDK channel `2/stable` and recorded user-confirmed `gh-cli` platform availability for Ubuntu 22.04, 24.04, and 26.04 on amd64 and arm64. |
 | 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Assigned Guillaume Beuzeboc as sole reviewer, delegated default model selection to OpenCode, and planned an initial Big Pickle smoke test subject to availability, with live credentials supplied after a first version. |
-| 2026-12-04 | Approved | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Made `tutorial-test/` the SDKcraft project root, merged SDK and existing Action tests, and removed the temporary-context build wrapper as requested by the reviewer. |
-| 2026-12-04 | Approved | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Grouped runner commands and Actions adapters under `tutorial-test/scripts/`, retaining root-level SDKcraft metadata, instructions, and configuration, with lifecycle hooks in `hooks/`. |
-| 2026-12-04 | Approved | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Moved tester instructions and OpenCode configuration into `tutorial-test/config/`, installed under the SDK's `config/` directory, with shared source/installed lookup. |
+| 2026-12-04 | Approved | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Made the repository root the SDKcraft project root, merged SDK and existing Action tests, and removed the temporary-context build wrapper as requested by the reviewer. |
+| 2026-12-04 | Approved | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Grouped runner commands and Actions adapters under `scripts/`, retaining root-level SDKcraft metadata, instructions, and configuration, with lifecycle hooks in `hooks/`. |
+| 2026-12-04 | Approved | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Moved tester instructions and OpenCode configuration into `config/`, installed under the SDK's `config/` directory, with shared source/installed lookup. |
 | 2026-12-04 | Approved | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Added default execution milestones and an opt-in `--verbose` live event view with redacted, bounded output and idle heartbeats, without changing final report semantics. |
 | 2026-12-04 | Approved | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Removed runner-side budget enforcement and `--budget-usd` at the reviewer's request; retained informational cost reporting and provider-side spending-limit guidance. |
 | 2026-12-09 | Approved | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Replaced null failure categories with explicit `no_failure` for PASS/WARN results; preserved specific failure classifications and read compatibility for older artifacts. |
 | 2026-12-10 | Approved | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Standardized testing, ticket generation, and upload on `--results-dir` to name the same run-artifact directory throughout the workflow. |
-| 2026-12-10 | Approved | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Extracted the SDK into the internal `canonical/tutorial-test-sdk` repository, with the SDKcraft definition at the repository root and the original Action adapters retained. |
+| 2026-12-10 | Approved | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Extracted the SDK into the internal `canonical/docstunt-sdk` repository, with the SDKcraft definition at the repository root and the original Action adapters retained. |
 | 2026-12-10 | Approved | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Added the approved main/latest release layout, shared build/test workflows, and credential-gated staging edge publishing, with manual SDK versioning and main-only dependency automation. |

@@ -285,11 +285,11 @@ def resolved_models(sessions, cwd, environment):
 
 
 def run(args):
-    project = Path(os.environ.get("TUTORIAL_TEST_PROJECT_DIR", "/project")).resolve(strict=True)
+    project = Path(os.environ.get("DOCSTUNT_PROJECT_DIR", "/project")).resolve(strict=True)
     tutorial = project_path(project, args.tutorial, file=True)
     skill = project_path(project, args.skill, file=True)
     output = project_path(project, args.results_dir or (
-        ".tutorial-test-results/" + dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S-")
+        ".docstunt-results/" + dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S-")
         + os.urandom(4).hex()
     ))
     # Never overwrite output from another invocation, even an apparently empty directory.
@@ -298,7 +298,7 @@ def run(args):
     transcript = output / "transcript.log"
     transcript.touch(mode=0o600)
     progress = Progress(os.environ.copy(), verbose=args.verbose)
-    progress.notice(f"Preparing tutorial test: {args.tutorial}")
+    progress.notice(f"Preparing DocStunt test: {args.tutorial}")
     progress.notice(f"Artifacts: {output}")
     progress.notice(f"Requested model: {args.model}" if args.model else "Model selection: OpenCode default")
     started = dt.datetime.now(dt.timezone.utc).isoformat()
@@ -317,25 +317,25 @@ def run(args):
     version = "unavailable"
     try:
         if not shutil.which("opencode"):
-            raise ValueError("OpenCode is not on PATH; include the opencode SDK before tutorial-test")
+            raise ValueError("OpenCode is not on PATH; include the opencode SDK before docstunt")
         probe = subprocess.run(["opencode", "--version"], capture_output=True, text=True, timeout=5)
         version = probe.stdout.strip()
         if probe.returncode or not re.search(r"\bv?2\.", version):
             raise ValueError("OpenCode V2 is required (SDK channel 2/stable)")
         # A workshop-local directory, not /project or its ancestors: avoid discovering
         # the documentation repository's unrelated agents/plugins/configuration.
-        work_parent = Path(os.environ.get("TUTORIAL_TEST_WORK_DIR", tempfile.gettempdir())).resolve()
+        work_parent = Path(os.environ.get("DOCSTUNT_WORK_DIR", tempfile.gettempdir())).resolve()
         if work_parent.is_relative_to(project):
             raise ValueError("The working directory must be outside the project")
-        work = Path(tempfile.mkdtemp(prefix="tutorial-test-", dir=work_parent))
+        work = Path(tempfile.mkdtemp(prefix="docstunt-", dir=work_parent))
         info["working_directory"] = str(work)
         environment = os.environ.copy()
         # Publishing credentials must never be given to the tutorial agent.
         for key in ("GH_TOKEN", "GITHUB_TOKEN", "OPENCODE_SERVER"):
             environment.pop(key, None)
         environment["OPENCODE_CONFIG"] = str(ASSETS / "opencode.json")
-        environment["TUTORIAL_TEST_AGENTS_DIR"] = str(ASSETS)
-        environment["TUTORIAL_TEST_SKILL_PATH"] = str(skill)
+        environment["DOCSTUNT_AGENTS_DIR"] = str(ASSETS)
+        environment["DOCSTUNT_SKILL_PATH"] = str(skill)
         if environment.get("OPENROUTER_API_KEY"):
             # V2 saved accounts outrank ambient credentials. A fresh DB prevents an
             # existing login from taking precedence without modifying the user's DB.
@@ -434,7 +434,7 @@ def generate(args):
     name = Path(info["tutorial"]).stem
     kind = ("tester failure" if info["completion_status"] != "completed" else
             "failing" if info["result"] == "fail" else "feedback")
-    title = f"Tutorial test {kind}: {name}"
+    title = f"DocStunt {kind}: {name}"
     body = (
         f"- **Tutorial:** `{info['tutorial']}`\n- **Result:** {info['result']}\n"
         f"- **Status:** {info['completion_status']}\n"
@@ -446,7 +446,7 @@ def generate(args):
     )
     (directory / "ticket.md").write_text(body)
     write_json(directory / "ticket.json", {
-        "schema_version": 1, "title": title, "labels": args.label or ["tutorial-test"],
+        "schema_version": 1, "title": title, "labels": args.label or ["docstunt"],
         "body_file": "ticket.md", "result": info["result"],
     })
     print(directory / "ticket.json")
@@ -493,7 +493,7 @@ def main(argv=None):
     run_parser = commands.add_parser("run", description="Test a tutorial with OpenCode V2")
     run_parser.add_argument("--tutorial", required=True)
     run_parser.add_argument("--skill", required=True)
-    run_parser.add_argument("--results-dir", help="Create a new run directory (default: a unique .tutorial-test-results/ subdirectory)")
+    run_parser.add_argument("--results-dir", help="Create a new run directory (default: a unique .docstunt-results/ subdirectory)")
     run_parser.add_argument("--model")
     run_parser.add_argument("--timeout", type=duration, default=3600)
     run_parser.add_argument("--verbose", action="store_true", help="Show live model steps and completed tool output")
@@ -522,11 +522,11 @@ def main(argv=None):
 
 def self_check():
     json.loads((ASSETS / "opencode.json").read_text())
-    with tempfile.TemporaryDirectory(prefix="tutorial-test-check-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="docstunt-check-") as temporary:
         report = Path(temporary) / "report.md"
         failure_report(report, "Offline contract probe")
         assert normalize_report(report) == "fail"
-    print("Tutorial tester contracts: okay")
+    print("DocStunt contracts: okay")
     return 0
 
 

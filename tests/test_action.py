@@ -110,12 +110,12 @@ class ActionTests(unittest.TestCase):
                     "GITHUB_STEP_SUMMARY": str(self.root / "summary"),
                     "CALL_LOG": str(self.root / "calls"),
                     "STATE_FILE": str(self.root / "state"),
-                    "RUNNER": str(ROOT / "scripts/tutorial_test.py"),
+                    "RUNNER": str(ROOT / "scripts/docstunt.py"),
                     "RESULTS_DIR": "", "WORKSHOP_NAME": "", "MODEL": "",
                     "TUTORIAL_PATH": "docs/tutorial with spaces.md",
                     "SKILL_PATH": "docs/SKILL.md", "TEST_TIMEOUT": "60m",
                     "OPENROUTER_API_KEY": "", "GH_TOKEN": "",
-                    "TARGET_REPOSITORY": "example/docs", "ISSUE_LABELS": "tutorial-test"}
+                    "TARGET_REPOSITORY": "example/docs", "ISSUE_LABELS": "docstunt"}
 
     def invoke(self, phase, **environment):
         # GitHub gives each step its own output file and uses bash -e -o pipefail.
@@ -145,8 +145,8 @@ class ActionTests(unittest.TestCase):
 
     def test_default_workshop_pass_without_ticket_or_token(self):
         directory = self.run_test()
-        self.assertEqual(self.env["RESULTS_DIR"], ".tutorial-test-results/ci")
-        self.assertEqual(self.outputs()["artifact-name"], "tutorial-test-ci")
+        self.assertEqual(self.env["RESULTS_DIR"], ".docstunt-results/ci")
+        self.assertEqual(self.outputs()["artifact-name"], "docstunt-ci")
         args = self.calls()[0]
         self.assertEqual(args[:3], ["run", "--", "test-documentation"])
         self.assertEqual(args[args.index("--tutorial") + 1], self.env["TUTORIAL_PATH"])
@@ -202,10 +202,10 @@ class ActionTests(unittest.TestCase):
         directory = self.run_test(STUB_RESULT="warn", MODEL="provider/model",
                                   OPENROUTER_API_KEY="model-secret")
         original = (directory / "result.json").read_bytes()
-        response = self.invoke("generate", ISSUE_LABELS=" tutorial-test, documentation ")
+        response = self.invoke("generate", ISSUE_LABELS=" docstunt, documentation ")
         self.assertEqual(response.returncode, 0, response.stderr)
         self.assertEqual(json.loads((directory / "ticket.json").read_text())["labels"],
-                         ["tutorial-test", "documentation"])
+                         ["docstunt", "documentation"])
         response = self.invoke("upload", GH_TOKEN="publication-secret")
         self.assertEqual(response.returncode, 0, response.stderr)
         self.assertEqual(self.invoke("report").returncode, 0)
@@ -261,7 +261,7 @@ class ActionTests(unittest.TestCase):
     def test_artifact_name_is_derived_from_results_directory(self):
         directory = self.run_test(RESULTS_DIR="results/tutorial")
         first_artifact = self.outputs()["artifact-name"]
-        self.assertEqual(first_artifact, "tutorial-test-results-tutorial")
+        self.assertEqual(first_artifact, "docstunt-results-tutorial")
         # A fresh checkout with the same relative path gets the same artifact name.
         self.project = self.root / "another-project"
         self.project.mkdir()

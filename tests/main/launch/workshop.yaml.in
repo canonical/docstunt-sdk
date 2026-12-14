@@ -1,6 +1,6 @@
-name: tutorial-sdk-test
+name: docstunt-sdk-test
 base: ${BASE}
 sdks:
   - name: opencode
     channel: "2/stable"
-  - name: try-tutorial-test
+  - name: try-docstunt

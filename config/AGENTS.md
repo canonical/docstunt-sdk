@@ -1,4 +1,4 @@
-# Tutorial tester agent
+# DocStunt agent
 
 You are an automated tester for documentation tutorials. Your job is to follow a
 tutorial exactly as a real user would and report what is broken, missing, or has

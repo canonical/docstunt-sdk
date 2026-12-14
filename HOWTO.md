@@ -6,7 +6,7 @@ Use a Linux amd64 host with Workshop 0.9.10+ and configured LXD.
 SDKcraft and a checkout of this repository
 are not required to use the published SDK.
 
-Include `tutorial-test` on channel `latest/edge`
+Include `docstunt` on channel `latest/edge`
 alongside `opencode` on `2/stable`.
 The optional `gh-cli` SDK provides `gh` for issue upload.
 See the [OpenCode SDK documentation](https://github.com/canonical/opencode-sdk)
@@ -29,7 +29,7 @@ workshop launch
 workshop run --env OPENROUTER_API_KEY -- test-documentation \
   --tutorial docs/tutorials/example.md \
   --skill docs/tutorials/example/SKILL.md \
-  --results-dir .tutorial-test-results/example \
+  --results-dir .docstunt-results/example \
   --model openrouter/moonshotai/kimi-k3 --timeout 60m
 ```
 
@@ -52,7 +52,7 @@ Pass that path to `generate-ticket` and `upload-ticket` using `--results-dir`.
 
 ### Use the standalone Workshop
 
-To try Tutorial Test without adding a Workshop definition to your documentation,
+To try DocStunt without adding a Workshop definition to your documentation,
 use [`examples/standalone/workshop.yaml`](examples/standalone/workshop.yaml).
 
 The standalone actions read tutorials and skills from `/documentation`,
@@ -63,21 +63,21 @@ Results are also written there, not in the standalone definition's directory.
 
 ```bash
 DOCS_DIR=$(realpath /path/to/documentation)
-cd /path/to/tutorial-test-sdk/examples/standalone
+cd /path/to/docstunt-sdk/examples/standalone
 
 workshop launch
 workshop stop
-workshop remount tutorial-test-standalone/tutorial-test:documentation "$DOCS_DIR"
+workshop remount docstunt-standalone/docstunt:documentation "$DOCS_DIR"
 workshop start
 
 workshop run --env OPENROUTER_API_KEY -- test-documentation \
   --tutorial docs/tutorials/example.md \
   --skill docs/tutorials/example/SKILL.md \
-  --results-dir .tutorial-test-results/example \
+  --results-dir .docstunt-results/example \
   --model openrouter/moonshotai/kimi-k3 --timeout 60m
 ```
 
-The definition adds a `documentation` mount plug to the Tutorial Test SDK
+The definition adds a `documentation` mount plug to the DocStunt SDK
 for this Workshop only.
 
 All three actions use `/documentation` as their working directory.
@@ -111,13 +111,13 @@ in the documentation checkout,
 substituting its actual output path:
 
 ```bash
-tail -f .tutorial-test-results/example/transcript.log
+tail -f .docstunt-results/example/transcript.log
 ```
 
 ## Generate and upload a ticket
 
 ```bash
-workshop run -- generate-ticket --results-dir .tutorial-test-results/example
+workshop run -- generate-ticket --results-dir .docstunt-results/example
 ```
 
 PASS generates no ticket.
@@ -134,7 +134,7 @@ to configure authentication, then publish the ticket:
 
 ```bash
 workshop run -- upload-ticket \
-  --results-dir .tutorial-test-results/example --repo OWNER/REPO
+  --results-dir .docstunt-results/example --repo OWNER/REPO
 ```
 
 Use an existing label or override generation with repeatable `--label` options.
@@ -163,7 +163,7 @@ Workshop 0.9.10 or later is required for reliable action exit-code propagation.
 
 Commit the Workshop definition to your documentation repository,
 then use this workflow to launch it with `canonical/launch-workshop`.
-The tutorial-test action reuses the ready Workshop for testing and reporting:
+The DocStunt action reuses the ready Workshop for testing and reporting:
 
 ```yaml
 name: Test documentation
@@ -185,14 +185,14 @@ jobs:
 
       - uses: canonical/launch-workshop@v1
         with:
-          workshop: tutorial-test
+          workshop: docstunt
 
-      - uses: canonical/tutorial-test-sdk@latest
+      - uses: canonical/docstunt-sdk@latest
         id: tutorial
         with:
           tutorial-path: docs/tutorials/example.md
           skill-path: docs/tutorials/example/SKILL.md
-          workshop-name: tutorial-test
+          workshop-name: docstunt
           timeout: 60m
           openrouter-api-key: ${{ secrets.OPENROUTER_API_KEY }}
           publish-ticket: 'true'
@@ -204,7 +204,7 @@ Configure `OPENROUTER_API_KEY` as a repository secret before running the workflo
 With multiple Workshops,
 the name is required and is used for preparation and all three commands.
 If Workshop was installed another way,
-the tutorial-test action can also launch an unlaunched Workshop
+the DocStunt action can also launch an unlaunched Workshop
 or start a stopped one.
 
 Secrets are forwarded by environment-variable name,
@@ -220,7 +220,7 @@ and `issue-labels` is a comma-separated list of existing labels.
 another repository requires a token with access to that target.
 PASS generates no ticket and needs no publication token.
 
-The action defaults to `.tutorial-test-results/ci`.
+The action defaults to `.docstunt-results/ci`.
 `results-dir` can specify a new directory relative to the checkout.
 It must not exist or escape the checkout.
 The directory is shared across all three commands and uploaded in full,
@@ -257,7 +257,7 @@ git switch latest
 sdkcraft try
 ```
 
-Use `try-tutorial-test` instead of the published `tutorial-test` entry
+Use `try-docstunt` instead of the published `docstunt` entry
 in your development Workshop definition, without a channel.
 
 The repository root is the SDKcraft project root.
@@ -289,7 +289,7 @@ workshop run --timeout 5m -- test-ripgrep --model opencode/big-pickle --timeout 
 
 The fixture installs ripgrep, creates search data,
 and compares `grep`/`rg` results and timings.
-Reports are saved under its `.tutorial-test-results/` directory.
+Reports are saved under its `.docstunt-results/` directory.
 The first timeout bounds the Workshop invocation; the second bounds the agent.
 Big Pickle is a development choice, not the SDK default.
 Check model availability and authentication before running;

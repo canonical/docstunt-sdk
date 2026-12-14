@@ -23,7 +23,8 @@ VERSION = "0.1.0"
 SCRIPTS = Path(__file__).resolve().parent
 # Both source scripts/ and installed bin/ sit beside the config/ directory.
 ASSETS = SCRIPTS.parent / "config"
-HEADINGS = ["## Steps performed", "## Findings", "## Suggested changes"]
+HEADINGS = ["## Steps performed", "## Issues"]
+FINDING_HEADINGS = ["## Step", "## Observation", "## Suggested changes"]
 DOWNLOAD_TIMEOUT = 30
 DOWNLOAD_MAX_BYTES = 2 * 1024 * 1024
 DOWNLOAD_MAX_REDIRECTS = 5
@@ -126,29 +127,71 @@ def project_path(project, value, *, file=False):
     return path
 
 
-def normalize_report(path, *, write=True):
-    """Validate the complete heading contract and normalize PASS feedback."""
-    text = path.read_text()
+def document_sections(text, first_line, headings):
+    """Validate Markdown sections without interpreting headings inside code blocks."""
     lines = text.splitlines()
-    if not lines or not re.fullmatch(r"## Result: (PASS|WARN|FAIL)", lines[0]):
-        raise ValueError("The report must start with its result")
-    headings = [line for line in lines if line.startswith("## ")]
-    if headings != [lines[0], *HEADINGS] or len(re.findall(r"^## Result:", text, re.M)) != 1:
-        raise ValueError("The report must contain each required heading once, in order")
+    if not lines or not re.fullmatch(first_line, lines[0]):
+        raise ValueError("Document must start with its required title or result")
+    positions = []
+    fence = None
+    for index, line in enumerate(lines[1:], 1):
+        marker = re.match(r"^\s{0,3}(`{3,}|~{3,})", line)
+        if marker:
+            value = marker[1]
+            if fence is None:
+                fence = value
+            elif value[0] == fence[0] and len(value) >= len(fence):
+                fence = None
+            continue
+        if fence is None and line.startswith("## "):
+            positions.append((index, line))
+    if [heading for _, heading in positions] != headings:
+        raise ValueError("Document must contain each required heading once, in order")
     sections = {}
-    for index, heading in enumerate(HEADINGS):
-        start = lines.index(heading) + 1
-        end = lines.index(HEADINGS[index + 1]) if index + 1 < len(HEADINGS) else len(lines)
+    for index, (position, heading) in enumerate(positions):
+        start = position + 1
+        end = positions[index + 1][0] if index + 1 < len(positions) else len(lines)
         sections[heading] = "\n".join(lines[start:end]).strip()
         if not sections[heading]:
-            raise ValueError(f"Empty report section: {heading}")
+            raise ValueError(f"Empty document section: {heading}")
+    return sections
+
+
+def report_findings(path):
+    """Read only the numbered local findings explicitly linked by the report."""
+    sections = document_sections(path.read_text(), r"## Result: (PASS|WARN|FAIL)", HEADINGS)
+    issues = sections["## Issues"]
+    if issues.casefold().rstrip(".") == "none":
+        return []
+    findings = []
+    seen = set()
+    if (path.parent / "findings").is_symlink():
+        raise ValueError("The findings directory must not be a symbolic link")
+    for number, line in enumerate(issues.splitlines(), 1):
+        match = re.fullmatch(r"(\d+)\. \[((?:[^\[\]\r\n]|\[[^\[\]\r\n]*\])+)\]\((findings/[A-Za-z0-9][A-Za-z0-9._-]*\.md)\)", line)
+        if not match or int(match[1]) != number or not match[2].strip():
+            raise ValueError("Issues must be consecutive numbered links to findings/*.md")
+        relative = match[3]
+        finding = project_path(path.parent.resolve(), relative, file=True)
+        root = (path.parent / "findings").resolve()
+        if not finding.is_relative_to(root) or finding in seen:
+            raise ValueError("Duplicate or escaping finding reference")
+        seen.add(finding)
+        text = finding.read_text()
+        document_sections(text, r"# \S.*", FINDING_HEADINGS)
+        findings.append({"file": relative, "title": text.splitlines()[0][2:], "text": text})
+    return findings
+
+
+def normalize_report(path, *, write=True):
+    """Validate the report and finding files, promoting PASS with issues to WARN."""
+    findings = report_findings(path)
+    text = path.read_text()
+    lines = text.splitlines()
     result = lines[0].split(": ")[1].lower()
-    def empty(value):
-        return re.sub(r"^[\s*-]+|[.\s]+$", "", value).casefold()
-    if result == "pass" and (
-        empty(sections[HEADINGS[1]]) not in {"none", "no findings"}
-        or empty(sections[HEADINGS[2]]) != "none"
-    ):
+    if result != "pass" and not findings:
+        raise ValueError("WARN/FAIL reports must link at least one finding")
+    if result == "pass" and findings:
         result = "warn"
         lines[0] = "## Result: WARN"
         if write:
@@ -157,12 +200,34 @@ def normalize_report(path, *, write=True):
 
 
 def failure_report(path, reason):
+    # Keep agent-authored files for diagnosis; never overwrite them with our finding.
+    findings = path.parent / "findings"
+    if findings.is_symlink() or (findings.exists() and not findings.is_dir()):
+        findings.rename(path.parent / f"findings.partial-{os.urandom(4).hex()}")
+    findings.mkdir(exist_ok=True, mode=0o700)
+    finding = findings / "tester-error.md"
+    if finding.exists() or finding.is_symlink():
+        finding = findings / f"tester-error-{os.urandom(4).hex()}.md"
+    finding.write_text(
+        "# Tester failure\n\n## Step\nTutorial execution or preparation.\n\n"
+        f"## Observation\n{reason}\n\n## Suggested changes\n"
+        "Inspect the transcript and tester configuration before treating this as a tutorial regression.\n"
+    )
     path.write_text(
         "## Result: FAIL\n\n## Steps performed\n"
-        "1. Run the AI tutorial tester — failed.\n\n## Findings\n"
-        f"- Tester failure: {reason}\n\n## Suggested changes\n"
-        "- Inspect the transcript and tester configuration before treating this as a tutorial regression.\n"
+        "1. Run the AI tutorial tester — failed.\n\n## Issues\n"
+        f"1. [Tester failure](findings/{finding.name})\n"
     )
+
+
+def redact_findings(directory):
+    root = directory / "findings"
+    if root.is_symlink():
+        return
+    if root.is_dir():
+        for path in root.rglob("*.md"):
+            if not path.is_symlink() and path.is_file() and path.resolve().is_relative_to(root.resolve()):
+                path.write_text(redact(path.read_text(errors="replace"), os.environ))
 
 
 def stop_process(process):
@@ -374,6 +439,7 @@ def run(args):
     ))
     # Never overwrite output from another invocation, even an apparently empty directory.
     output.mkdir(parents=True, exist_ok=False, mode=0o700)
+    (output / "findings").mkdir(mode=0o700)
     report = output / "report.md"
     transcript = output / "transcript.log"
     transcript.touch(mode=0o600)
@@ -386,6 +452,7 @@ def run(args):
         "schema_version": 1, "tester_version": VERSION, "result": "fail",
         "completion_status": "tester_failure", "failure_category": None,
         "started_at": started, "tutorial": args.tutorial, "instructions": args.instructions,
+        "single_ticket": args.single_ticket,
         "requested_model": args.model, "resolved_models": [],
         "reported_cost_usd": None,
         "cost_status": "unavailable", "opencode_exit_status": None,
@@ -456,7 +523,11 @@ def run(args):
             "from your current working directory, not /project. Do not silently fix "
             f"the tutorial. Write exactly one final report to {json.dumps(str(report))}. "
             "Start with ## Result: PASS, ## Result: WARN, or ## Result: FAIL, then "
-            "## Steps performed, ## Findings, and ## Suggested changes in that order. "
+            "## Steps performed and ## Issues in that order. "
+            f"Write each finding as a Markdown file under {json.dumps(str(output / 'findings'))}. "
+            "Each finding starts with # TITLE and has ## Step, ## Observation, and ## Suggested changes. "
+            "The report's Issues section must be a consecutive numbered list of links like "
+            "1. [Finding title](findings/001.md), or None. when there are no issues. "
             "Do not add an Environment section. Do not delegate to other agents."
         )
         command = ["opencode", "--standalone", "run", "--auto", "--agent", "build", "--format", "json"]
@@ -482,6 +553,7 @@ def run(args):
             info["failure_category"] = error or "agent_error"
             raise ValueError(f"{info['failure_category']}; inspect transcript.log")
         info["failure_category"] = "invalid_report"
+        redact_findings(output)
         info["result"] = normalize_report(report)
         info["failure_category"] = "tutorial_failure" if info["result"] == "fail" else "no_failure"
         info["completion_status"] = "completed"
@@ -498,6 +570,9 @@ def run(args):
         failure_report(report, reason)
     # Scrub directly injected credentials from the report as well as transcript.
     report.write_text(redact(report.read_text(), os.environ))
+    redact_findings(output)
+    info["findings"] = [{"file": item["file"], "title": item["title"]} for item in report_findings(report)]
+    info["artifacts"]["findings"] = "findings/"
     info["finished_at"] = dt.datetime.now(dt.timezone.utc).isoformat()
     if (output / "inputs").is_dir():
         info["artifacts"]["inputs"] = "inputs/"
@@ -515,7 +590,7 @@ def run(args):
     print(f"{info['result'].upper()}: {output}")
     if info["result"] != "pass":
         try:
-            generate_ticket(output, args.label)
+            generate_tickets(output, args.label, args.single_ticket)
         except (ValueError, OSError, KeyError, TypeError) as exc:
             print(f"Error generating ticket: {redact(str(exc), os.environ)}", file=sys.stderr)
             return 2
@@ -534,15 +609,16 @@ def failure_category(info):
     return "tutorial_failure" if info["result"] == "fail" else "no_failure"
 
 
-def generate_ticket(directory, labels=None):
-    """Prepare a reviewable ticket without publishing or changing test results."""
+def generate_tickets(directory, labels=None, single_ticket=False):
+    """Render independent or aggregated tickets and publish their manifest last."""
     directory = Path(directory).resolve()
     info = json.loads((directory / "result.json").read_text())
     if info.get("schema_version") != 1 or info.get("result") not in {"pass", "warn", "fail"}:
         raise ValueError("Unsupported or invalid result.json")
     if info["result"] == "pass":
         return
-    if (directory / "ticket.json").exists() or (directory / "ticket.md").exists():
+    tickets_dir = directory / "tickets"
+    if tickets_dir.exists() or tickets_dir.is_symlink():
         raise ValueError("Ticket files already exist; do not overwrite reviewed tickets")
     report = directory / "report.md"
     if normalize_report(report, write=False) != info["result"]:
@@ -551,54 +627,101 @@ def generate_ticket(directory, labels=None):
     name = Path(urlsplit(tutorial).path if input_is_url(tutorial) else tutorial).stem or "tutorial"
     kind = ("tester failure" if info["completion_status"] != "completed" else
             "failing" if info["result"] == "fail" else "feedback")
-    title = f"DocStunt {kind}: {name}"
-    body = (
+    context = (
         f"- **Tutorial:** `{info['tutorial']}`\n- **Result:** {info['result']}\n"
         f"- **Status:** {info['completion_status']}\n"
         f"- **Failure category:** {failure_category(info)}\n"
         f"- **Model:** {', '.join(info.get('resolved_models', [])) or 'unavailable'}\n"
         f"- **Date:** {info['started_at']}\n\n"
-        + report.read_text() + "\n## Captured environment\n\n"
-        + (directory / "environment.txt").read_text()
     )
-    (directory / "ticket.md").write_text(body)
-    write_json(directory / "ticket.json", {
-        "schema_version": 1, "title": title, "labels": labels or ["docstunt"],
-        "body_file": "ticket.md", "result": info["result"],
-    })
+    findings = report_findings(report)
+    groups = [findings] if single_ticket else [[finding] for finding in findings]
+    entries = []
+    bodies = []
+    steps = document_sections(report.read_text(), r"## Result: (PASS|WARN|FAIL)", HEADINGS)["## Steps performed"]
+    for number, group in enumerate(groups, 1):
+        identifier = f"{number:03d}"
+        title = f"DocStunt {kind}: {name if single_ticket else group[0]['title']}"
+        body = context + "## Steps performed\n\n" + steps + "\n\n"
+        body += "\n\n".join(finding["text"] for finding in group)
+        body += "\n\n## Captured environment\n\n" + (directory / "environment.txt").read_text()
+        entries.append({"id": identifier, "title": title, "body_file": f"{identifier}.md",
+                        "labels": labels or ["docstunt"],
+                        "findings": [finding["file"] for finding in group]})
+        bodies.append(body)
+    tickets_dir.mkdir(mode=0o700)
+    for entry, body in zip(entries, bodies):
+        (tickets_dir / entry["body_file"]).write_text(body)
+    write_json(tickets_dir / "tickets.json", {"schema_version": 1, "tickets": entries})
+
+
+def read_ticket_manifest(directory):
+    manifest = json.loads((directory / "tickets.json").read_text())
+    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1 or not isinstance(manifest.get("tickets"), list):
+        raise ValueError("Unsupported or invalid tickets.json")
+    ids, bodies = set(), set()
+    for ticket in manifest["tickets"]:
+        if not isinstance(ticket, dict):
+            raise ValueError("Invalid ticket entry")
+        identifier, title, labels = ticket.get("id"), ticket.get("title"), ticket.get("labels")
+        if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", identifier) or identifier in ids:
+            raise ValueError("Invalid or duplicate ticket ID")
+        if not isinstance(title, str) or not title.strip() or any(ord(char) < 32 for char in title):
+            raise ValueError("Invalid ticket title")
+        if not isinstance(labels, list) or not all(isinstance(label, str) and label.strip()
+                                                  and not any(ord(char) < 32 for char in label) for label in labels):
+            raise ValueError("Invalid ticket labels")
+        relative = ticket.get("body_file")
+        if not isinstance(relative, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.md", relative):
+            raise ValueError("Invalid ticket body path")
+        body = project_path(directory, relative, file=True)
+        if body in bodies or not body.read_text().strip():
+            raise ValueError("Duplicate or empty ticket body")
+        ids.add(identifier)
+        bodies.add(body)
+        if "issue_url" in ticket:
+            if not isinstance(ticket["issue_url"], str) or not re.fullmatch(r"https://[^\s]+/issues/\d+", ticket["issue_url"]):
+                raise ValueError("Invalid recorded issue URL")
+            if not isinstance(ticket.get("repository"), str) or not ticket["repository"]:
+                raise ValueError("Missing repository for recorded issue URL")
+    return manifest
 
 
 def upload(args):
-    directory = Path(args.results_dir).resolve()
-    ticket = json.loads((directory / "ticket.json").read_text())
-    if ticket.get("schema_version") != 1 or ticket.get("body_file") != "ticket.md":
-        raise ValueError("Unsupported or invalid ticket.json")
-    if (directory / "issue-url.txt").exists():
-        raise ValueError("An issue URL is already recorded; refusing duplicate publication")
-    title, labels = ticket.get("title"), ticket.get("labels")
-    if not isinstance(title, str) or not title.strip() or not isinstance(labels, list):
-        raise ValueError("Invalid ticket title or labels")
-    if not all(isinstance(label, str) and label.strip() for label in labels):
-        raise ValueError("Invalid ticket labels")
+    directory = Path(args.tickets_dir).resolve()
+    pending = directory / "tickets.json.tmp"
+    if pending.exists() or pending.is_symlink():
+        raise ValueError("Uncommitted publication progress exists; inspect tickets.json.tmp before retrying")
+    manifest = read_ticket_manifest(directory)
     if not re.fullmatch(r"(?:[A-Za-z0-9.-]+/)?[\w.-]+/[\w.-]+", args.repo):
         raise ValueError("Expected repository in [HOST/]OWNER/REPO format")
-    body = directory / "ticket.md"
-    if not body.is_file():
-        raise ValueError("Missing ticket.md")
-    command = ["gh", "issue", "create", "--repo", args.repo, "--title", title,
-               "--body-file", str(body)]
-    for label in labels:
-        command += ["--label", label]
     environment = os.environ.copy()
     environment["GH_PROMPT_DISABLED"] = "1"
-    response = subprocess.run(command, env=environment, capture_output=True, text=True, check=False)
-    # gh can print an issue URL and still exit nonzero; record it to avoid retry duplicates.
-    urls = re.findall(r"https://[^\s]+/issues/\d+", response.stdout)
-    if urls:
-        (directory / "issue-url.txt").write_text(urls[-1] + "\n")
-        print(urls[-1])
-    if response.returncode or not urls:
-        raise ValueError("Issue publication did not complete successfully; inspect issue-url.txt before retrying")
+    # Validate the entire batch before performing the first external mutation.
+    for ticket in manifest["tickets"]:
+        if ticket.get("issue_url") and ticket["repository"] != args.repo:
+            raise ValueError("Batch already contains issues published to a different repository")
+    for ticket in manifest["tickets"]:
+        if ticket.get("issue_url"):
+            print(ticket["issue_url"])
+            continue
+        command = ["gh", "issue", "create", "--repo", args.repo, "--title", ticket["title"],
+                   "--body-file", str(directory / ticket["body_file"])]
+        for label in ticket["labels"]:
+            command += ["--label", label]
+        response = subprocess.run(command, env=environment, capture_output=True, text=True, check=False)
+        urls = re.findall(r"https://[^\s]+/issues/\d+", response.stdout)
+        # gh can print a URL and still exit nonzero: persist it before reporting failure.
+        if urls:
+            ticket["issue_url"] = urls[-1]
+            ticket["repository"] = args.repo
+            temporary = directory / "tickets.json.tmp"
+            with temporary.open("x") as stream:
+                stream.write(json.dumps(manifest, indent=2) + "\n")
+            temporary.replace(directory / "tickets.json")
+            print(urls[-1])
+        if response.returncode or not urls:
+            raise ValueError("Issue publication did not complete successfully; inspect tickets.json before retrying")
     return 0
 
 
@@ -613,9 +736,10 @@ def main(argv=None):
     run_parser.add_argument("--timeout", type=duration, default=3600)
     run_parser.add_argument("--verbose", action="store_true", help="Show live model steps and completed tool output")
     run_parser.add_argument("--label", action="append", help="Label for the generated WARN/FAIL ticket (repeatable; default: docstunt)")
+    run_parser.add_argument("--single-ticket", action="store_true", help="Combine all findings into one ticket instead of one per finding")
     run_parser.set_defaults(function=run)
     upload_parser = commands.add_parser("upload-ticket")
-    upload_parser.add_argument("--results-dir", required=True, help="Run directory containing the generated ticket files")
+    upload_parser.add_argument("tickets_dir", metavar="TICKETS_DIR", help="Folder containing tickets.json and ticket Markdown bodies")
     upload_parser.add_argument("--repo", required=True)
     upload_parser.set_defaults(function=upload)
     commands.add_parser("self-check").set_defaults(function=lambda _: self_check())

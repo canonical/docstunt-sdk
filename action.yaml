@@ -35,6 +35,9 @@ inputs:
   issue-labels:
     description: Comma-separated existing labels for the generated ticket.
     default: docstunt
+  single-ticket:
+    description: Combine all findings into one ticket instead of one per finding.
+    default: 'false'
   github-token:
     description: Publication token. Required only when publishing a generated ticket.
     required: false
@@ -52,9 +55,9 @@ outputs:
   results-dir:
     description: Results directory relative to the caller checkout.
     value: ${{ steps.test.outputs.results-dir }}
-  issue-url:
-    description: Published issue URL, including a URL recorded during a partial upload failure.
-    value: ${{ steps.report.outputs.issue-url }}
+  issue-urls:
+    description: JSON array of published issue URLs, including progress from partial uploads.
+    value: ${{ steps.report.outputs.issue-urls }}
 
 runs:
   using: composite
@@ -109,6 +112,7 @@ runs:
         RESULTS_DIR: ${{ inputs.results-dir }}
         OPENROUTER_API_KEY: ${{ inputs.openrouter-api-key }}
         ISSUE_LABELS: ${{ inputs.issue-labels }}
+        SINGLE_TICKET: ${{ inputs.single-ticket }}
       run: |
         cd "$GITHUB_WORKSPACE" || exit 2
         # Validate before exposing the path to later steps or collecting artifacts.
@@ -138,6 +142,7 @@ runs:
           --results-dir "$RESULTS_DIR" --timeout "$TEST_TIMEOUT")
         if [[ -n "$INSTRUCTIONS_PATH" ]]; then args+=(--instructions "$INSTRUCTIONS_PATH"); fi
         if [[ -n "$MODEL" ]]; then args+=(--model "$MODEL"); fi
+        if [[ "$SINGLE_TICKET" == true ]]; then args+=(--single-ticket); fi
         IFS=',' read -ra labels <<< "$ISSUE_LABELS"
         for label in "${labels[@]}"; do
           label="${label#"${label%%[![:space:]]*}"}"
@@ -169,8 +174,8 @@ runs:
         GH_TOKEN: ${{ inputs.github-token }}
       run: |
         cd "$GITHUB_WORKSPACE" || exit 2
-        if [[ ! -f "$RESULTS_DIR/ticket.json" ]]; then
-          echo 'No ticket to upload'
+        if [[ ! -f "$RESULTS_DIR/tickets/tickets.json" ]]; then
+          echo 'No tickets to upload'
           exit 0
         fi
         if [[ -z "$GH_TOKEN" ]]; then
@@ -180,7 +185,7 @@ runs:
         args=(--env GH_TOKEN)
         if [[ -n "$WORKSHOP_NAME" ]]; then args+=("$WORKSHOP_NAME"); fi
         workshop run "${args[@]}" -- upload-ticket \
-          --results-dir "$RESULTS_DIR" --repo "$TARGET_REPOSITORY"
+          "$RESULTS_DIR/tickets" --repo "$TARGET_REPOSITORY"
 
     - name: Summarize results
       if: ${{ !cancelled() && steps.test.outputs.results-dir != '' }}
@@ -191,15 +196,11 @@ runs:
         TEST_EXIT_CODE: ${{ steps.test.outputs.exit-code }}
       run: |
         cd "$GITHUB_WORKSPACE" || exit 2
-        issue_url=''
-        if [[ -f "$RESULTS_DIR/issue-url.txt" ]]; then
-          issue_url=$(cat "$RESULTS_DIR/issue-url.txt")
-          if [[ "$issue_url" == *$'\n'* || "$issue_url" == *$'\r'* ]]; then
-            echo 'Invalid multiline issue URL' >&2
-            exit 2
-          fi
+        issue_urls='[]'
+        if [[ -f "$RESULTS_DIR/tickets/tickets.json" ]]; then
+          issue_urls=$(jq -c '[.tickets[] | .issue_url // empty]' < "$RESULTS_DIR/tickets/tickets.json")
         fi
-        printf 'issue-url=%s\n' "$issue_url" >> "$GITHUB_OUTPUT"
+        printf 'issue-urls=%s\n' "$issue_urls" >> "$GITHUB_OUTPUT"
         {
           printf '# DocStunt\n\n- **Test exit code:** %s\n' "$TEST_EXIT_CODE"
           if result=$(jq -er '.result' < "$RESULTS_DIR/result.json"); then
@@ -208,12 +209,23 @@ runs:
           else
             printf '\nNo usable result.json was produced. Inspect the test step for a Workshop or tester error.\n'
           fi
-          if [[ -n "$issue_url" ]]; then
-            printf -- '- **Issue:** %s\n' "$issue_url"
-          fi
+          jq -r '.[] | "- **Issue:** " + .' <<< "$issue_urls"
           if [[ -f "$RESULTS_DIR/report.md" ]]; then
             printf '\n'
             cat "$RESULTS_DIR/report.md"
+            # Local report links do not resolve in a GitHub job summary.
+            if [[ -f "$RESULTS_DIR/result.json" ]]; then
+              results_root=$(realpath -e -- "$RESULTS_DIR")
+              while IFS= read -r finding; do
+                if [[ "$finding" =~ ^findings/[a-zA-Z0-9][a-zA-Z0-9._-]*\.md$ && -f "$RESULTS_DIR/$finding" ]]; then
+                  resolved=$(realpath -e -- "$RESULTS_DIR/$finding")
+                  if [[ "$resolved" == "$results_root/findings/"* ]]; then
+                    printf '\n'
+                    cat "$resolved"
+                  fi
+                fi
+              done < <(jq -r '.findings[]?.file' < "$RESULTS_DIR/result.json")
+            fi
           fi
           printf '\n'
         } >> "$GITHUB_STEP_SUMMARY"

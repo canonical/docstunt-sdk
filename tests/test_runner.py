@@ -45,11 +45,21 @@ if kind == 'error-zero':
     print(json.dumps({'type': 'error', 'error': {'message': 'auth failed'}}))
     sys.exit(0)
 target = json.loads(re.search(r'Write exactly one final report to (".*?")\.', args[-1])[1])
-result = 'FAIL' if kind == 'fail' else 'WARN' if kind == 'warn' else 'PASS'
-findings = 'An output drifted.' if kind in ('warn', 'findings') else 'No findings.'
-suggestions = 'Update the output.' if kind in ('warn', 'suggestions') else 'None.'
-report = f'## Result: {result}\n\n## Steps performed\n1. Search — ok.\n\n## Findings\n{findings}\n\n## Suggested changes\n{suggestions}\n'
-if kind == 'malformed': report += '\n## Findings\nDuplicate section\n'
+result = 'FAIL' if kind == 'fail' else 'WARN' if kind in ('warn', 'multi') else 'PASS'
+issues = []
+if kind in ('warn', 'fail', 'findings', 'suggestions', 'multi'):
+    root = pathlib.Path(target).parent / 'findings'
+    root.mkdir(exist_ok=True)
+    for number in range(1, 3 if kind == 'multi' else 2):
+        title = f'Output drift {number}'
+        if os.getenv('STUB_SECRET_TITLE'): title += ' ' + os.getenv('OPENROUTER_API_KEY', '')
+        (root / f'{number:03d}.md').write_text(
+            f'# {title}\n\n## Step\nSearch.\n\n## Observation\nAn output drifted. '
+            + os.getenv('OPENROUTER_API_KEY', '') + '\n\n## Suggested changes\nUpdate the output.\n')
+        issues.append(f'{number}. [{title}](findings/{number:03d}.md)')
+issue_text = '\n'.join(issues) or 'None.'
+report = f'## Result: {result}\n\n## Steps performed\n1. Search — ok.\n\n## Issues\n{issue_text}\n'
+if kind == 'malformed': report += '\n## Issues\nDuplicate section\n'
 if kind != 'missing': pathlib.Path(target).write_text(report)
 print(json.dumps({'type': 'tool_use', 'sessionID': 'ses_stub', 'part': {'tool': 'shell', 'state': {'status': 'completed', 'input': {'command': 'grep needle search-data'}, 'output': '100 matching lines; ' + os.getenv('OPENROUTER_API_KEY', '')}}}), flush=True)
 print(json.dumps({'type': 'reasoning', 'part': {'text': 'Private reasoning must not appear in the live view'}}), flush=True)
@@ -62,7 +72,12 @@ print(os.getenv('OPENROUTER_API_KEY', 'no-key'))
 GH = r'''#!/usr/bin/env python3
 import json, os, pathlib, sys
 pathlib.Path(os.environ['GH_STUB_CALL']).write_text(json.dumps(sys.argv[1:]))
-print('https://github.com/example/docs/issues/123')
+log = pathlib.Path(os.environ['GH_STUB_CALL'] + '.log')
+with log.open('a') as stream: stream.write(json.dumps(sys.argv[1:]) + '\n')
+number = len(log.read_text().splitlines())
+if str(number) == os.environ.get('GH_STUB_FAIL_AT'):
+    sys.exit(1)
+print(f'https://github.com/example/docs/issues/{122 + number}')
 sys.exit(int(os.getenv('GH_STUB_EXIT', '0')))
 '''
 
@@ -336,27 +351,29 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(self.run_test("--label", "documentation", "--label", "docstunt",
                                        STUB_KIND="warn").returncode, 0)
         directory = str(self.project / "results")
-        ticket = json.loads((Path(directory) / "ticket.json").read_text())
+        ticket = json.loads((Path(directory) / "tickets/tickets.json").read_text())["tickets"][0]
         self.assertEqual(ticket["labels"], ["documentation", "docstunt"])
-        self.assertIn("**Failure category:** no_failure", (Path(directory) / "ticket.md").read_text())
+        self.assertIn("**Failure category:** no_failure", (Path(directory) / "tickets/001.md").read_text())
         self.assertFalse((self.root / "gh.json").exists())
-        before = (Path(directory) / "ticket.md").read_bytes()
+        before = (Path(directory) / "tickets/001.md").read_bytes()
         with self.assertRaisesRegex(ValueError, "Ticket files already exist"):
-            tester.generate_ticket(directory)
-        self.assertEqual(before, (Path(directory) / "ticket.md").read_bytes())
-        response = self.invoke("upload-ticket", "--results-dir", directory, "--repo", "example/docs")
+            tester.generate_tickets(directory)
+        self.assertEqual(before, (Path(directory) / "tickets/001.md").read_bytes())
+        response = self.invoke("upload-ticket", str(Path(directory) / "tickets"), "--repo", "example/docs")
         self.assertEqual(response.returncode, 0, response.stderr)
         call = json.loads((self.root / "gh.json").read_text())
         self.assertEqual(call[:2], ["issue", "create"])
         self.assertIn("--body-file", call)
         self.assertIn("documentation", call)
-        self.assertIn("/issues/123", (Path(directory) / "issue-url.txt").read_text())
-        self.assertEqual(self.invoke("upload-ticket", "--results-dir", directory, "--repo", "example/docs").returncode, 2)
+        manifest = json.loads((Path(directory) / "tickets/tickets.json").read_text())
+        self.assertIn("/issues/123", manifest["tickets"][0]["issue_url"])
+        self.assertEqual(self.invoke("upload-ticket", str(Path(directory) / "tickets"), "--repo", "example/docs").returncode, 0)
+        self.assertEqual(len((self.root / "gh.json.log").read_text().splitlines()), 1)
 
     def test_same_relative_results_dir_throughout_pipeline(self):
         steps = (
             ("run", "tutorial.md", "--instructions", "instructions.md", "--results-dir", "bundle"),
-            ("upload-ticket", "--results-dir", "bundle", "--repo", "example/docs"),
+            ("upload-ticket", "bundle/tickets", "--repo", "example/docs"),
         )
         original_result = None
         for command, *args in steps:
@@ -367,7 +384,7 @@ class RunnerTests(unittest.TestCase):
                 if original_result is None:
                     original_result = result
                 self.assertEqual(result, original_result)
-        for filename in ("report.md", "result.json", "ticket.md", "ticket.json", "issue-url.txt"):
+        for filename in ("report.md", "result.json", "findings/001.md", "tickets/001.md", "tickets/tickets.json"):
             self.assertTrue((self.project / "bundle" / filename).is_file())
 
     def test_testing_selects_unique_results_dir_by_default(self):
@@ -385,20 +402,19 @@ class RunnerTests(unittest.TestCase):
             with self.subTest(command=command):
                 response = self.invoke(command, "--help")
                 self.assertEqual(response.returncode, 0, response.stderr)
-                self.assertIn("--results-dir", response.stdout)
+                self.assertIn("--results-dir" if command == "run" else "TICKETS_DIR", response.stdout)
         for command, args in (("upload-ticket", ["--repo", "example/docs"]),):
             with self.subTest(command=command):
                 response = self.invoke(command, *args)
                 self.assertEqual(response.returncode, 2)
-                self.assertIn("--results-dir", response.stderr)
+                self.assertIn("TICKETS_DIR", response.stderr)
         self.assertFalse((self.root / "called.json").exists())
         self.assertFalse((self.root / "gh.json").exists())
 
     def test_pass_produces_no_ticket(self):
         response = self.run_test()
         self.assertEqual(response.returncode, 0)
-        self.assertFalse((self.project / "results/ticket.json").exists())
-        self.assertFalse((self.project / "results/ticket.md").exists())
+        self.assertFalse((self.project / "results/tickets").exists())
 
     def test_failures_automatically_prepare_ticket_without_publishing(self):
         for kind, status, category in (("warn", 0, "no_failure"),
@@ -408,13 +424,13 @@ class RunnerTests(unittest.TestCase):
                 response = self.invoke("run", "tutorial.md", "--results-dir", kind, STUB_KIND=kind)
                 self.assertEqual(response.returncode, status, response.stderr)
                 directory = self.project / kind
-                self.assertTrue((directory / "ticket.json").is_file())
-                self.assertIn(f"**Failure category:** {category}", (directory / "ticket.md").read_text())
+                self.assertTrue((directory / "tickets/tickets.json").is_file())
+                self.assertIn(f"**Failure category:** {category}", (directory / "tickets/001.md").read_text())
         self.assertFalse((self.root / "gh.json").exists())
 
     def test_ticket_generation_error_preserves_test_results(self):
         with patch.dict(os.environ, {**self.environment, "STUB_KIND": "warn"}), \
-                patch.object(tester, "generate_ticket", side_effect=OSError("Cannot write ticket")), \
+                patch.object(tester, "generate_tickets", side_effect=OSError("Cannot write ticket")), \
                 patch("sys.stdout", new_callable=io.StringIO), \
                 patch("sys.stderr", new_callable=io.StringIO) as errors:
             status = tester.main(["run", "tutorial.md", "--results-dir", "ticket-error"])
@@ -440,10 +456,11 @@ class RunnerTests(unittest.TestCase):
                     info["failure_category"] = None
                     path.write_text(json.dumps(info))
                 before = path.read_bytes()
-                (directory / "ticket.md").unlink()
-                (directory / "ticket.json").unlink()
-                tester.generate_ticket(directory)
-                self.assertIn(f"**Failure category:** {expected}", (directory / "ticket.md").read_text())
+                (directory / "tickets/001.md").unlink()
+                (directory / "tickets/tickets.json").unlink()
+                (directory / "tickets").rmdir()
+                tester.generate_tickets(directory)
+                self.assertIn(f"**Failure category:** {expected}", (directory / "tickets/001.md").read_text())
                 self.assertEqual(path.read_bytes(), before)
 
     def test_legacy_category_fallbacks(self):
@@ -463,17 +480,18 @@ class RunnerTests(unittest.TestCase):
         self.run_test(STUB_KIND="fail")
         directory = str(self.project / "results")
         before = (Path(directory) / "result.json").read_bytes()
-        response = self.invoke("upload-ticket", "--results-dir", directory, "--repo", "example/docs", GH_STUB_EXIT="1")
+        response = self.invoke("upload-ticket", str(Path(directory) / "tickets"), "--repo", "example/docs", GH_STUB_EXIT="1")
         self.assertEqual(response.returncode, 2)
-        self.assertTrue((Path(directory) / "issue-url.txt").exists())
+        manifest = json.loads((Path(directory) / "tickets/tickets.json").read_text())
+        self.assertIn("issue_url", manifest["tickets"][0])
         self.assertEqual(before, (Path(directory) / "result.json").read_bytes())
 
     def test_report_contract(self):
         path = self.root / "report.md"
         tester.failure_report(path, "probe")
         original = path.read_text()
-        for text in (original.replace("## Findings", "## Environment"),
-                     original + "\n## Result: FAIL\n", original.replace("## Findings", "### Findings")):
+        for text in (original.replace("## Issues", "## Environment"),
+                     original + "\n## Result: FAIL\n", original.replace("## Issues", "### Issues")):
             path.write_text(text)
             with self.assertRaises(ValueError):
                 tester.normalize_report(path)

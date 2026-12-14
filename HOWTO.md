@@ -53,12 +53,11 @@ The transcript can contain tutorial output
 and should be treated as potentially sensitive.
 Output directories must be new; choose a different name for each run.
 
-Use the same `--results-dir` for testing and ticket upload.
-Testing creates the directory and automatically generates a ticket for WARN/FAIL;
-upload reads the ticket and records its issue URL there.
+Testing creates the results directory and automatically prepares tickets
+for WARN/FAIL findings in its `tickets/` subdirectory.
 If you omit `--results-dir` when testing,
 the tester creates a unique directory and prints its path.
-Pass that path to `upload-ticket` using `--results-dir`.
+Pass its `tickets/` subdirectory to `upload-ticket` when ready to publish.
 
 The tutorial and optional `--instructions` also accept HTTP(S) URLs
 to raw Markdown, not rendered GitHub file pages or HTML documentation pages.
@@ -126,12 +125,21 @@ substituting its actual output path:
 tail -f .docstunt-results/example/transcript.log
 ```
 
-## Review and upload a ticket
+## Review and upload tickets
 
 PASS generates no ticket.
-`test-tutorial` automatically generates `ticket.md` and `ticket.json`
-in the result directory for WARN/FAIL, including tester failures.
-Review or edit these files before upload.
+The report's `## Issues` section links to numbered Markdown findings
+under `findings/`, each with its own observation and suggested changes.
+`test-tutorial` prepares one ticket per finding by default,
+including clearly identified tester failures.
+Add `--single-ticket` to combine all findings into one ticket instead;
+the report and individual finding files stay the same.
+
+Generated ticket bodies are stored under `tickets/`.
+The `tickets/tickets.json` manifest lists each ticket's title, body file,
+and labels.
+Review or edit those files before upload;
+only entries listed in the manifest will be published.
 Existing tickets are never overwritten.
 Tester failures are explicitly distinguished from tutorial regressions.
 
@@ -143,16 +151,18 @@ to configure authentication, then publish the ticket:
 
 ```bash
 workshop run -- upload-ticket \
-  --results-dir .docstunt-results/example --repo OWNER/REPO
+  .docstunt-results/example/tickets --repo OWNER/REPO
 ```
 
 Use an existing label or pass repeatable `--label` options to `test-tutorial`.
 The generic uploader does not create labels.
-Publication records `issue-url.txt` without changing `result.json`.
-If `gh` reports an error, inspect the URL file before retrying:
-issue creation may already have succeeded.
-If `issue-url.txt` already exists, `upload-ticket` refuses to publish again
-to avoid creating a duplicate issue.
+Publication records each issue URL in `tickets.json`
+without changing `result.json`.
+If an upload fails, inspect the manifest and rerun the same command.
+Entries with recorded URLs are skipped,
+so a partially uploaded batch can resume.
+Even if `gh` reports an error after printing a URL,
+that URL is saved before the uploader stops.
 
 ## CI recipe
 
@@ -223,7 +233,8 @@ Secrets are forwarded by environment-variable name,
 not passed as command-line values.
 The publication token is not forwarded to the tutorial tester.
 
-By default, WARN/FAIL produces a local ticket but does not publish it.
+By default, WARN/FAIL produces local tickets but does not publish them.
+Set `single-ticket: 'true'` to combine all findings into one ticket.
 Enable publication explicitly with `publish-ticket: 'true'`
 and `github-token: ${{ github.token }}`.
 The calling job needs `issues: write`, the Workshop needs `gh-cli`,
@@ -241,11 +252,12 @@ When calling the action multiple times in one job,
 provide a different `results-dir` for each tutorial.
 Artifact names are derived from the results directory.
 
-Outputs: `result`, `exit-code`, `results-dir`, and `issue-url`.
+Outputs: `result`, `exit-code`, `results-dir`, and `issue-urls`.
+`issue-urls` is a JSON array, including URLs recorded during partial uploads.
 The original `result.json` is never reconstructed from the report.
 A missing or malformed result is treated as a tester failure;
 no ticket is generated from invented metadata.
-A partial publication failure still exposes its recorded issue URL.
+A partial publication failure still exposes its recorded issue URLs.
 
 Reports are collected before the test exit status is applied.
 Set `fail-on-error: 'false'` to make tutorial/tester findings nonblocking;

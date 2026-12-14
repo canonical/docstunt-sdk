@@ -180,6 +180,7 @@ Testing includes ticket generation; upload remains a separate command.
 | `--timeout` | Optional positive duration; defaults to `60m`. |
 | `--verbose` | Show live model steps, completed tool calls and output, and elapsed-time heartbeats on stderr. |
 | `--label` | Repeatable label for the automatically generated WARN/FAIL ticket; defaults to `docstunt`. |
+| `--single-ticket` | Combine all findings into one ticket; default is one ticket per finding. |
 
 The runner must:
 
@@ -316,9 +317,14 @@ report.md
 transcript.log
 environment.txt
 result.json
+findings/001.md
+findings/002.md
+tickets/tickets.json
+tickets/001.md
+tickets/002.md
 ```
 
-The report retains the existing format:
+The report summarizes execution and links numbered findings:
 
 ```text
 ## Result: PASS|WARN|FAIL
@@ -326,12 +332,17 @@ The report retains the existing format:
 ## Steps performed
 ...
 
-## Findings
-...
-
-## Suggested changes
-...
+## Issues
+1. [First issue](findings/001.md)
+2. [Second issue](findings/002.md)
 ```
+
+PASS without issues uses `None.` instead of links and produces no tickets.
+Each finding has a `# Title` followed by `## Step`, `## Observation`, and
+`## Suggested changes`. Reject missing files, duplicate links, nonconsecutive
+numbering, remote links, and references escaping `findings/`, including symlinks.
+Redact injected credentials from all generated finding files before publication.
+The report and finding files do not depend on the selected ticket mode.
 
 Environment information is captured separately and includes the date, Ubuntu
 release, architecture, model, input paths, and available tester/OpenCode version
@@ -345,6 +356,7 @@ identifiers.
 - Failure category: `no_failure` for PASS/WARN, otherwise a specific failure
   category rather than `null`.
 - Artifact paths.
+- Ordered finding titles and paths, and the selected `single_ticket` mode.
 - OpenCode exit status, when available.
 - Reported cost in USD, including whether accounting is partial, estimated, or
   unavailable.
@@ -376,15 +388,20 @@ Exit codes:
 ## 9. Ticket generation and publication
 
 `test-tutorial` automatically prepares tickets after saving the result and report.
-`upload-ticket` requires `--results-dir` naming the same run directory.
-It reads the generated ticket and records the issue URL there.
+`upload-ticket TICKETS_DIR --repo OWNER/REPO` takes the generated tickets folder.
+It reads only the entries explicitly listed in `tickets.json`.
 
 ### Generate ticket
 
 As part of `test-tutorial`, consume the normalized result and report, producing:
 
-- `ticket.md`: issue body.
-- `ticket.json`: title, proposed labels, and generation metadata.
+- `tickets/tickets.json`: a versioned manifest containing a `tickets` array.
+- `tickets/001.md`, etc.: self-contained ticket bodies without local report links.
+
+Each entry has a unique `id`, its own `title`, a relative Markdown `body_file`,
+and `labels`. Generate one entry per finding by default, or one entry containing
+all finding contents when `--single-ticket` is supplied.
+The uploader uses the same manifest structure for both modes.
 
 Generation is deterministic, requires neither `gh` nor GitHub authentication,
 and does not create an issue. By default, `PASS` produces no ticket.
@@ -402,7 +419,13 @@ It must:
 
 - Supply title and body noninteractively.
 - Apply the requested labels.
-- Return and record the created issue URL.
+- Validate all manifest entries and contained body paths before creating any issue.
+- Return and immediately record each created `issue_url` and target `repository`
+  in its manifest entry, using an atomic file replacement.
+- Skip entries with recorded URLs on retry; reject a different target repository
+  for a batch containing already-published entries.
+- Stop on failure while preserving prior progress, including a URL printed by
+  `gh` before a nonzero exit. Never scan unlisted Markdown files for publication.
 - Report publication errors separately from test results.
 - Never rerun the tutorial or invoke the model.
 - Create an issue only when explicitly invoked.

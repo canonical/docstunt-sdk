@@ -61,10 +61,10 @@ class StandaloneTests(unittest.TestCase):
         call = json.loads((self.root / "called.json").read_text())
         self.assertFalse(Path(call["cwd"]).is_relative_to(self.docs))
         self.assertIsNone(call["gh"])
-        self.assertTrue((results / "ticket.json").is_file())
-        response = self.invoke("upload-ticket", "--results-dir", "results", "--repo", "example/docs")
+        self.assertTrue((results / "tickets/tickets.json").is_file())
+        response = self.invoke("upload-ticket", "results/tickets", "--repo", "example/docs")
         self.assertEqual(response.returncode, 0, response.stderr)
-        self.assertEqual((results / "issue-url.txt").read_text().strip(),
+        self.assertEqual(json.loads((results / "tickets/tickets.json").read_text())["tickets"][0]["issue_url"],
                          "https://github.com/example/docs/issues/123")
         self.assertEqual((results / "result.json").read_bytes(), original)
         self.assertEqual(list(self.definition_project.iterdir()), [])

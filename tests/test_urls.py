@@ -128,7 +128,7 @@ class MarkdownURLTests(unittest.TestCase):
                 self.assertEqual(info["completion_status"], "tester_failure")
                 self.assertEqual(info["failure_category"], "input_error")
                 self.assertIn("Tester failure", (self.project / directory / "report.md").read_text())
-                ticket = json.loads((self.project / directory / "ticket.json").read_text())
+                ticket = json.loads((self.project / directory / "tickets/tickets.json").read_text())["tickets"][0]
                 self.assertIn("tester failure", ticket["title"])
         self.assertFalse((self.root / "called.json").exists())
 
@@ -162,9 +162,9 @@ class MarkdownURLTests(unittest.TestCase):
         tutorial = self.base + "/tutorial.md?revision=v1.0"
         response = self.invoke("run", tutorial, "--results-dir", "results", STUB_KIND="warn")
         self.assertEqual(response.returncode, 0, response.stderr)
-        self.assertIn(tutorial, (self.project / "results/ticket.md").read_text())
-        ticket = json.loads((self.project / "results/ticket.json").read_text())
-        self.assertEqual(ticket["title"], "DocStunt feedback: tutorial")
+        self.assertIn(tutorial, (self.project / "results/tickets/001.md").read_text())
+        ticket = json.loads((self.project / "results/tickets/tickets.json").read_text())["tickets"][0]
+        self.assertEqual(ticket["title"], "DocStunt feedback: Output drift 1")
 
 
 if __name__ == "__main__":

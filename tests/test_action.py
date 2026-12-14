@@ -56,7 +56,7 @@ if os.environ.get("REQUIRE_WORKSHOP") and args[separator - 1] != os.environ["REQ
     sys.exit(2)
 action, *rest = args[separator + 1:]
 directory = pathlib.Path(rest[rest.index("--results-dir") + 1])
-if action == "test-documentation":
+if action == "test-tutorial":
     kind = os.environ.get("STUB_RESULT", "pass")
     if kind == "missing":
         sys.exit(2)
@@ -148,7 +148,7 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(self.env["RESULTS_DIR"], ".docstunt-results/ci")
         self.assertEqual(self.outputs()["artifact-name"], "docstunt-ci")
         args = self.calls()[0]
-        self.assertEqual(args[:3], ["run", "--", "test-documentation"])
+        self.assertEqual(args[:3], ["run", "--", "test-tutorial"])
         self.assertEqual(args[args.index("--tutorial") + 1], self.env["TUTORIAL_PATH"])
         self.assertNotIn("--model", args)
         self.assertEqual(self.outputs()["result"], "pass")

@@ -21,7 +21,7 @@ parts:
       VERSION=$(cat "$CRAFT_PROJECT_DIR/VERSION")
       craftctl set version="$VERSION"
     override-build: |
-      for command in test-documentation generate-ticket upload-ticket; do
+      for command in test-tutorial generate-ticket upload-ticket; do
         install -Dm755 "$CRAFT_PART_SRC/scripts/$command" "$CRAFT_PART_INSTALL/bin/$command"
       done
       install -Dm644 "$CRAFT_PART_SRC/scripts/docstunt.py" "$CRAFT_PART_INSTALL/bin/docstunt.py"

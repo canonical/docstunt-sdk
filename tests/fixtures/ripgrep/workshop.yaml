@@ -5,9 +5,9 @@ sdks:
     channel: "2/stable"
   - name: try-docstunt
 actions:
-  test-documentation: test-documentation "$@"
+  test-tutorial: test-tutorial "$@"
   test-ripgrep: |
-    test-documentation \
+    test-tutorial \
       --tutorial tutorial.md \
       --skill SKILL.md "$@"
   generate-ticket: generate-ticket "$@"

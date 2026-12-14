@@ -133,7 +133,7 @@ runs:
         args=()
         if [[ -n "$OPENROUTER_API_KEY" ]]; then args+=(--env OPENROUTER_API_KEY); fi
         if [[ -n "$WORKSHOP_NAME" ]]; then args+=("$WORKSHOP_NAME"); fi
-        args+=(-- test-documentation --tutorial "$TUTORIAL_PATH" --skill "$SKILL_PATH"
+        args+=(-- test-tutorial --tutorial "$TUTORIAL_PATH" --skill "$SKILL_PATH"
           --results-dir "$RESULTS_DIR" --timeout "$TEST_TIMEOUT")
         if [[ -n "$MODEL" ]]; then args+=(--model "$MODEL"); fi
         status=0

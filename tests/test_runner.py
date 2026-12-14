@@ -130,6 +130,15 @@ class RunnerTests(unittest.TestCase):
         args = json.loads((self.root / "called.json").read_text())["args"]
         self.assertEqual(args[args.index("--model") + 1], "opencode/big-pickle")
 
+    def test_tutorial_command_entry_point(self):
+        response = subprocess.run(
+            [str(SHARED / "test-tutorial"), "--help"],
+            capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(response.returncode, 0, response.stderr)
+        self.assertIn("--tutorial", response.stdout)
+        self.assertIn("--results-dir", response.stdout)
+
     def test_default_milestones_and_verbose_events(self):
         for verbose in (False, True):
             with self.subTest(verbose=verbose):

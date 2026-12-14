@@ -13,6 +13,7 @@ or periodically in CI to catch drift.
 Testing, ticket generation, and issue publication are separate commands,
 so you can review findings before publishing them
 or automate the full pipeline.
+The commands are `test-tutorial`, `generate-ticket`, and `upload-ticket`.
 
 ## Getting started
 

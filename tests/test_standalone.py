@@ -28,7 +28,7 @@ class StandaloneTests(unittest.TestCase):
         self.definition_project.mkdir()
         self.docs = self.root / "documentation checkout"
         self.project.rename(self.docs)
-        for name, command in (("test-documentation", "run"),
+        for name, command in (("test-tutorial", "run"),
                               ("generate-ticket", "generate-ticket"),
                               ("upload-ticket", "upload-ticket")):
             script = self.bin / name
@@ -52,7 +52,7 @@ class StandaloneTests(unittest.TestCase):
         )
 
     def test_testing_generation_and_upload_share_documentation_directory(self):
-        response = self.invoke("test-documentation", "--tutorial", "tutorial.md",
+        response = self.invoke("test-tutorial", "--tutorial", "tutorial.md",
                                "--skill", "SKILL.md", "--results-dir", "results",
                                STUB_KIND="warn")
         self.assertEqual(response.returncode, 0, response.stderr)
@@ -76,7 +76,7 @@ class StandaloneTests(unittest.TestCase):
         for tutorial, results in (("../standalone/tutorial.md", "results"),
                                   ("tutorial.md", "../escaped-results")):
             with self.subTest(tutorial=tutorial, results=results):
-                response = self.invoke("test-documentation", "--tutorial", tutorial,
+                response = self.invoke("test-tutorial", "--tutorial", tutorial,
                                        "--skill", "SKILL.md", "--results-dir", results)
                 self.assertEqual(response.returncode, 2, response.stderr)
         self.assertFalse((self.root / "called.json").exists())
@@ -88,7 +88,7 @@ class StandaloneTests(unittest.TestCase):
         self.assertIn("documentation:\n        interface: mount\n        workshop-target: /documentation", definition)
         self.assertNotIn("try-docstunt", definition)
         self.assertEqual(definition.count("    cd /documentation"), 3)
-        self.assertIn("DOCSTUNT_PROJECT_DIR=/documentation", action_script("test-documentation"))
+        self.assertIn("DOCSTUNT_PROJECT_DIR=/documentation", action_script("test-tutorial"))
 
 
 if __name__ == "__main__":

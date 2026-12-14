@@ -26,7 +26,7 @@ Forward it into Workshop by name:
 
 ```bash
 workshop launch
-workshop run --env OPENROUTER_API_KEY -- test-documentation \
+workshop run --env OPENROUTER_API_KEY -- test-tutorial \
   --tutorial docs/tutorials/example.md \
   --skill docs/tutorials/example/SKILL.md \
   --results-dir .docstunt-results/example \
@@ -70,7 +70,7 @@ workshop stop
 workshop remount docstunt-standalone/docstunt:documentation "$DOCS_DIR"
 workshop start
 
-workshop run --env OPENROUTER_API_KEY -- test-documentation \
+workshop run --env OPENROUTER_API_KEY -- test-tutorial \
   --tutorial docs/tutorials/example.md \
   --skill docs/tutorials/example/SKILL.md \
   --results-dir .docstunt-results/example \
@@ -95,7 +95,7 @@ Provider errors are displayed even without `--verbose`.
 Progress is flushed to stderr; stdout retains the final result.
 
 ```bash
-workshop run -- test-documentation \
+workshop run -- test-tutorial \
   --tutorial docs/tutorials/example.md \
   --skill docs/tutorials/example/SKILL.md --verbose
 ```

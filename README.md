@@ -14,6 +14,7 @@ Testing, ticket generation, and issue publication are separate commands,
 so you can review findings before publishing them
 or automate the full pipeline.
 The commands are `test-tutorial`, `generate-ticket`, and `upload-ticket`.
+`test-tutorial` takes the tutorial path as its required positional argument.
 
 ## Getting started
 

@@ -150,7 +150,7 @@ The primary user entry point is a Workshop action named `test-tutorial`:
 
 ```bash
 workshop run -- test-tutorial \
-  --tutorial docs/tutorials/example.md \
+  docs/tutorials/example.md \
   --skill docs/tutorials/example/SKILL.md \
   --results-dir .docstunt-results/example \
   --verbose
@@ -174,7 +174,7 @@ and upload remain separate scripts.
 
 | Input | Requirement |
 |---|---|
-| `--tutorial` | Required tutorial file path relative to `/project`. |
+| `TUTORIAL` | Required positional tutorial file path relative to `/project`. |
 | `--skill` | Required `SKILL.md` path relative to `/project`. |
 | `--results-dir` | Optional results directory relative to `/project`; defaults to a unique run directory under `.docstunt-results/`. |
 | `--model` | Optional provider/model override; when omitted, let OpenCode resolve its default model. |
@@ -596,7 +596,7 @@ The implementation is ready for review when:
 | 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Added an explicit quick-start How-to guide requirement for local and CI execution, including validation of both documented paths. |
 | 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Added a ripgrep-versus-grep tutorial fixture and Workshop definition for real end-to-end testing, separate from credential-free stubbed tests, with observational performance measurements. |
 | 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Made `workshop run test-tutorial --documentation … --skill …` the primary interface, backed by an executable without a redundant `run` subcommand. |
-| 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Renamed the input flag to `--tutorial` to reflect the supported documentation type. |
+| 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Standardized the tutorial input to reflect the supported documentation type. |
 | 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Added optional per-run `--budget-usd`, best-effort cost tracking and cancellation, budget-exhaustion classification, and provider-side spending-limit guidance. |
 | 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Removed the redundant authentication helper; local runs use an injected API key or existing OpenCode authentication, with native login documented in the How-to guide. |
 | 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Selected OpenCode SDK channel `2/stable` and recorded user-confirmed `gh-cli` platform availability for Ubuntu 22.04, 24.04, and 26.04 on amd64 and arm64. |

@@ -99,7 +99,7 @@ class RunnerTests(unittest.TestCase):
         )
 
     def run_test(self, *args, **environment):
-        response = self.invoke("run", "--tutorial", "tutorial.md", "--skill", "SKILL.md",
+        response = self.invoke("run", "tutorial.md", "--skill", "SKILL.md",
                                "--results-dir", "results", *args, **environment)
         path = self.project / "results/result.json"
         self.info = json.loads(path.read_text()) if path.exists() else None
@@ -136,14 +136,33 @@ class RunnerTests(unittest.TestCase):
             capture_output=True, text=True, timeout=15,
         )
         self.assertEqual(response.returncode, 0, response.stderr)
-        self.assertIn("--tutorial", response.stdout)
+        self.assertIn("TUTORIAL", response.stdout)
+        self.assertNotIn("--tutorial", response.stdout)
         self.assertIn("--results-dir", response.stdout)
+
+    def test_tutorial_positional_accepts_spaces_and_options_before_or_after(self):
+        (self.project / "tutorial with spaces.md").write_text("# Tutorial\n")
+        for index, arguments in enumerate((
+            ("tutorial with spaces.md", "--skill", "SKILL.md"),
+            ("--skill", "SKILL.md", "tutorial with spaces.md"),
+        )):
+            with self.subTest(arguments=arguments):
+                response = self.invoke("run", *arguments, "--results-dir", f"positional-{index}")
+                self.assertEqual(response.returncode, 0, response.stderr)
+                info = json.loads((self.project / f"positional-{index}/result.json").read_text())
+                self.assertEqual(info["tutorial"], "tutorial with spaces.md")
+
+    def test_tutorial_positional_is_required(self):
+        response = self.invoke("run", "--skill", "SKILL.md")
+        self.assertEqual(response.returncode, 2)
+        self.assertIn("TUTORIAL", response.stderr)
+        self.assertFalse((self.root / "called.json").exists())
 
     def test_default_milestones_and_verbose_events(self):
         for verbose in (False, True):
             with self.subTest(verbose=verbose):
                 response = self.invoke(
-                    "run", "--tutorial", "tutorial.md", "--skill", "SKILL.md",
+                    "run", "tutorial.md", "--skill", "SKILL.md",
                     "--results-dir", f"verbose-{verbose}", *(["--verbose"] if verbose else []),
                 )
                 self.assertEqual(response.returncode, 0, response.stderr)
@@ -163,7 +182,7 @@ class RunnerTests(unittest.TestCase):
     def test_progress_arrives_before_agent_finishes(self):
         gate = self.root / "release-agent"
         process = subprocess.Popen(
-            [sys.executable, str(SHARED / "docstunt.py"), "run", "--tutorial", "tutorial.md",
+            [sys.executable, str(SHARED / "docstunt.py"), "run", "tutorial.md",
              "--skill", "SKILL.md", "--results-dir", "live", "--verbose"],
             env={**self.environment, "STUB_KIND": "live", "STUB_GATE": str(gate)},
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -230,7 +249,7 @@ class RunnerTests(unittest.TestCase):
         for kind, code, result in (("warn", 0, "warn"), ("fail", 1, "fail"),
                                    ("findings", 0, "warn"), ("suggestions", 0, "warn")):
             with self.subTest(kind=kind):
-                response = self.invoke("run", "--tutorial", "tutorial.md", "--skill", "SKILL.md",
+                response = self.invoke("run", "tutorial.md", "--skill", "SKILL.md",
                                        "--results-dir", kind, STUB_KIND=kind)
                 self.assertEqual(response.returncode, code, response.stderr)
                 directory = self.project / kind
@@ -244,7 +263,7 @@ class RunnerTests(unittest.TestCase):
                               ("error", "agent_error"), ("error-zero", "agent_error"),
                               ("timeout", "timeout")):
             with self.subTest(kind=kind):
-                response = self.invoke("run", "--tutorial", "tutorial.md", "--skill", "SKILL.md",
+                response = self.invoke("run", "tutorial.md", "--skill", "SKILL.md",
                                        "--results-dir", kind, "--timeout", "0.5s", STUB_KIND=kind)
                 self.assertEqual(response.returncode, 2, response.stderr)
                 directory = self.project / kind
@@ -268,16 +287,16 @@ class RunnerTests(unittest.TestCase):
     def test_invalid_timeout(self):
         for value in ("0s", "-1s", "60", "nan"):
             with self.subTest(value=value):
-                response = self.invoke("run", "--tutorial", "tutorial.md", "--skill", "SKILL.md", "--timeout", value)
+                response = self.invoke("run", "tutorial.md", "--skill", "SKILL.md", "--timeout", value)
                 self.assertEqual(response.returncode, 2)
         self.assertFalse((self.root / "called.json").exists())
 
     def test_path_escape_and_missing_input(self):
         (self.project / "outside").symlink_to(self.root, target_is_directory=True)
         for path in ("../secret", str(self.project / "tutorial.md"), "outside/secret", "missing.md"):
-            response = self.invoke("run", "--tutorial", path, "--skill", "SKILL.md")
+            response = self.invoke("run", path, "--skill", "SKILL.md")
             self.assertEqual(response.returncode, 2, response.stderr)
-        response = self.invoke("run", "--tutorial", "tutorial.md", "--skill", "SKILL.md", "--results-dir", "../output")
+        response = self.invoke("run", "tutorial.md", "--skill", "SKILL.md", "--results-dir", "../output")
         self.assertEqual(response.returncode, 2)
         self.assertFalse((self.root / "called.json").exists())
 
@@ -310,7 +329,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_same_relative_results_dir_throughout_pipeline(self):
         steps = (
-            ("run", "--tutorial", "tutorial.md", "--skill", "SKILL.md", "--results-dir", "bundle"),
+            ("run", "tutorial.md", "--skill", "SKILL.md", "--results-dir", "bundle"),
             ("generate-ticket", "--results-dir", "bundle"),
             ("upload-ticket", "--results-dir", "bundle", "--repo", "example/docs"),
         )
@@ -328,7 +347,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_testing_selects_unique_results_dir_by_default(self):
         for _ in range(2):
-            response = self.invoke("run", "--tutorial", "tutorial.md", "--skill", "SKILL.md")
+            response = self.invoke("run", "tutorial.md", "--skill", "SKILL.md")
             self.assertEqual(response.returncode, 0, response.stderr)
         results = list((self.project / ".docstunt-results").glob("*/result.json"))
         self.assertEqual(len(results), 2)
@@ -360,7 +379,7 @@ class RunnerTests(unittest.TestCase):
         for kind, expected in (("warn", "no_failure"), ("fail", "tutorial_failure"), ("error", "agent_error")):
             with self.subTest(kind=kind):
                 directory = self.project / kind
-                self.invoke("run", "--tutorial", "tutorial.md", "--skill", "SKILL.md",
+                self.invoke("run", "tutorial.md", "--skill", "SKILL.md",
                             "--results-dir", kind, STUB_KIND=kind)
                 path = directory / "result.json"
                 info = json.loads(path.read_text())

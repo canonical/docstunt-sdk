@@ -149,7 +149,8 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(self.outputs()["artifact-name"], "docstunt-ci")
         args = self.calls()[0]
         self.assertEqual(args[:3], ["run", "--", "test-tutorial"])
-        self.assertEqual(args[args.index("--tutorial") + 1], self.env["TUTORIAL_PATH"])
+        self.assertEqual(args[3], self.env["TUTORIAL_PATH"])
+        self.assertNotIn("--tutorial", args)
         self.assertNotIn("--model", args)
         self.assertEqual(self.outputs()["result"], "pass")
         self.assertEqual(self.invoke("generate").returncode, 0)

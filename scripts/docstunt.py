@@ -491,7 +491,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     run_parser = commands.add_parser("run", description="Test a tutorial with OpenCode V2")
-    run_parser.add_argument("--tutorial", required=True)
+    run_parser.add_argument("tutorial", metavar="TUTORIAL", help="Tutorial file path relative to the project")
     run_parser.add_argument("--skill", required=True)
     run_parser.add_argument("--results-dir", help="Create a new run directory (default: a unique .docstunt-results/ subdirectory)")
     run_parser.add_argument("--model")

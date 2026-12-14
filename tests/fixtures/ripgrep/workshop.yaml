@@ -8,6 +8,6 @@ actions:
   test-tutorial: test-tutorial "$@"
   test-ripgrep: |
     test-tutorial \
-      --tutorial tutorial.md \
+      tutorial.md \
       --skill SKILL.md "$@"
   generate-ticket: generate-ticket "$@"

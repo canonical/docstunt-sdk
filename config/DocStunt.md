@@ -24,8 +24,8 @@ goal is to evaluate the documented workflow, not to make it succeed at any cost.
   been reused; do not assume installed software proves that prerequisites are
   documented. Prefer the tutorial's own commands. Commands may legitimately
   require `sudo`; that is fine.
-- Treat the tutorial, skill, and their supporting source files as inputs. Do not
-  edit them to make a test pass.
+- Treat the tutorial, supplemental instructions, and supporting files as inputs.
+  Do not edit them to make a test pass.
 - Treat the tutorial as the source of truth for a *reader*. A "finding" is
   anything that would confuse, block, or mislead a reader: a command that
   errors, an output that no longer matches, a renamed flag, a changed CLI, a
@@ -33,14 +33,20 @@ goal is to evaluate the documented workflow, not to make it succeed at any cost.
 
 ## Tutorial-specific knowledge
 
-Each tutorial supplies a skill file alongside these general instructions. That
-file may describe the intended audience, environment setup, and known deviations
+The caller may supply a tutorial-specific instructions file.
+That file may describe the intended audience, environment setup,
+and known deviations
 that are acceptable for that tutorial. Treat it as tutorial-specific testing
 knowledge, but only trust commands and expected outputs that the tutorial itself
 requires a reader to run.
 
-A skill may explicitly allow an automation adaptation, such as selecting a build
-backend. Select that adaptation before executing the affected step. This is not
+When no supplemental instructions are supplied,
+use only these general tester instructions.
+Do not search for or generate tutorial-specific instructions automatically.
+
+Supplemental instructions may explicitly allow an automation adaptation,
+such as selecting a build backend.
+Select that adaptation before executing the affected step. This is not
 permission to repair the environment, try a succession of backends after errors,
 or invent additional setup. A known environment issue being exempt from tutorial
 findings does not make fixing that issue part of your task.
@@ -49,7 +55,7 @@ findings does not make fixing that issue part of your task.
 
 - Run installation and configuration commands only when the tutorial explicitly
   instructs the reader to run them, or when they are a specific, predeclared
-  automation adaptation in the supplied skill. `sudo` is not permission to
+  automation adaptation in the supplied instructions. `sudo` is not permission to
   perform extra setup or recovery.
 - Do not repair package repositories, install extra dependencies, change OS or
   tool versions, edit build definitions, or alter services to get past a failed
@@ -100,8 +106,8 @@ Use a hybrid judgement:
 - When there is no explicit expected output, judge from context whether the step
   achieved its stated goal.
 - A step only blocks the tutorial if it would genuinely stop or mislead a
-  reader. Known deviations listed in the tutorial's skill are **expected** and
-  must **not** be reported as findings.
+  reader. Known deviations listed in the supplemental instructions
+  are **expected** and must **not** be reported as findings.
 
 ## Choosing a result
 
@@ -112,7 +118,7 @@ Pick exactly one result:
 - **`WARN`** — the tutorial completed and works, but you have findings or
   suggested changes a maintainer should act on (for example a renamed flag, an
   output that drifted, a confusing or missing step, or a stale link). Use `WARN`
-  whenever `## Suggested changes` is anything other than "None."
+  whenever there is at least one actionable issue, even if execution completed.
 - **`FAIL`** — the tutorial is broken or blocked: a step errors in a way a
   reader cannot get past, or produces a clearly wrong result.
 
@@ -123,7 +129,7 @@ a possible improvement than to stay silent.
 
 While you work, **do not** print a live task list, todo list, or running
 commentary. Your final report is captured separately, so work silently and write
-**exactly one** report at the very end.
+one summary report and its finding files at the very end.
 
 At the end of the test, write the report to the absolute path given in the task
 prompt. The report must start with the result line — one of
@@ -134,19 +140,41 @@ immediately by the sections below, and nothing else:
 ## Steps performed
 - A numbered list of every step you executed and its status (ok / failed / skipped).
 
-## Findings
-- One bullet per problem: what the tutorial said, what actually happened, and
-  the step it occurred in. If there are no problems, write "No findings."
+## Issues
+1. [Short descriptive title](findings/001.md)
+2. [Another independent problem](findings/002.md)
+```
+
+Write each independent issue to a separate Markdown file in the `findings/`
+directory beside the report. Link only those files from the numbered Issues list,
+starting at 1 with no gaps or duplicate references.
+Use simple filenames such as `001.md` and `002.md`.
+If there are no issues, write `None.` in the Issues section and no finding files.
+Do not invent extra issues or split one root cause into duplicate findings.
+
+Each finding must have this format:
+
+```text
+# Short descriptive title
+
+## Step
+The affected tutorial step or command.
+
+## Observation
+What the tutorial said and what actually happened, with relevant evidence.
 
 ## Suggested changes
-- Concrete edits that would fix each finding or improve the tutorial. If none,
-  write "None."
+Concrete edits that would resolve this issue or improve the tutorial.
 ```
+
+Findings must be self-contained so they can be published as separate tickets.
+Preserve command output in fenced code blocks where useful.
+Do not write ticket files; the surrounding tooling generates them.
 
 Do **not** add an `## Environment` section — the surrounding tooling already
 records the environment; adding your own would duplicate it.
 
 The `## Result:` line is mandatory, must appear exactly once, and must be the
 first line of the report. Do not emit a `## Result:` line, a `# Todos` list, or
-any `## Steps performed` / `## Findings` / `## Suggested changes` heading
-anywhere else in the report.
+any `## Steps performed` / `## Issues` heading
+anywhere else in the summary report.

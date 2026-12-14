@@ -24,7 +24,7 @@ def action_script(step_id):
     return "\n".join(line[8:] for line in lines[run:end]) + "\n"
 
 WORKSHOP = '''#!/usr/bin/env python3
-import json, os, pathlib, subprocess, sys
+import json, os, pathlib, runpy, subprocess, sys
 args = sys.argv[1:]
 with open(os.environ["CALL_LOG"], "a") as stream:
     stream.write(json.dumps(args) + "\\n")
@@ -55,8 +55,8 @@ if os.environ.get("REQUIRE_WORKSHOP") and args[separator - 1] != os.environ["REQ
     print("Workshop name is required for this multi-Workshop project", file=sys.stderr)
     sys.exit(2)
 action, *rest = args[separator + 1:]
-directory = pathlib.Path(rest[rest.index("--results-dir") + 1])
-if action == "test-documentation":
+directory = pathlib.Path(rest[rest.index("--results-dir") + 1] if action == "test-tutorial" else rest[0])
+if action == "test-tutorial":
     kind = os.environ.get("STUB_RESULT", "pass")
     if kind == "missing":
         sys.exit(2)
@@ -72,21 +72,38 @@ if action == "test-documentation":
     (directory / "result.json").write_text(json.dumps(info))
     if kind == "malformed":
         (directory / "result.json").write_text("not json")
+    issues = []
+    if kind in ("warn", "fail", "multi"):
+        (directory / "findings").mkdir()
+        for number in range(1, 3 if kind == "multi" else 2):
+            title = f"Finding {number}"
+            (directory / f"findings/{number:03d}.md").write_text(
+                f"# {title}\\n\\n## Step\\nTest.\\n\\n## Observation\\nDetails.\\n\\n## Suggested changes\\nFix it.\\n")
+            issues.append(f"{number}. [{title}](findings/{number:03d}.md)")
     (directory / "report.md").write_text(
-        "## Result: " + kind.upper() + "\\n\\n## Steps performed\\n1. Test.\\n\\n"
-        "## Findings\\n- Details.\\n\\n## Suggested changes\\n" +
-        ("None.\\n" if kind == "pass" else "- Fix it.\\n"))
+        "## Result: " + ("WARN" if kind == "multi" else kind.upper()) + "\\n\\n## Steps performed\\n1. Test.\\n\\n"
+        "## Issues\\n" + ("\\n".join(issues) or "None.") + "\\n")
     (directory / "environment.txt").write_text("Captured environment\\n")
     (directory / "transcript.log").write_text("Captured transcript\\n")
+    if kind in ("warn", "fail", "multi"):
+        labels = [rest[index + 1] for index, value in enumerate(rest) if value == "--label"]
+        info["findings"] = [{"file": f"findings/{number:03d}.md", "title": f"Finding {number}"}
+                            for number in range(1, len(issues) + 1)]
+        if kind == "multi":
+            info["result"] = "warn"
+        (directory / "result.json").write_text(json.dumps(info))
+        runpy.run_path(os.environ["RUNNER"])["generate_tickets"](directory, labels, "--single-ticket" in rest)
     sys.exit(int(os.environ.get("STUB_EXIT", "0")))
 sys.exit(subprocess.run([sys.executable, os.environ["RUNNER"], action, *rest]).returncode)
 '''
 
 GH = '''#!/usr/bin/env python3
-import os, sys
+import os, pathlib, sys
 assert sys.argv[1:3] == ["issue", "create"]
 assert os.environ["GH_TOKEN"] == "publication-secret"
-print("https://github.com/example/docs/issues/123")
+log = pathlib.Path(os.environ["GH_LOG"])
+with log.open("a") as stream: stream.write("upload\\n")
+print("https://github.com/example/docs/issues/" + str(122 + len(log.read_text().splitlines())))
 sys.exit(int(os.environ.get("UPLOAD_EXIT", "0")))
 '''
 
@@ -109,11 +126,12 @@ class ActionTests(unittest.TestCase):
                     "GITHUB_OUTPUT": str(self.root / "outputs"),
                     "GITHUB_STEP_SUMMARY": str(self.root / "summary"),
                     "CALL_LOG": str(self.root / "calls"),
+                    "GH_LOG": str(self.root / "gh-calls"),
                     "STATE_FILE": str(self.root / "state"),
                     "RUNNER": str(ROOT / "scripts/docstunt.py"),
-                    "RESULTS_DIR": "", "WORKSHOP_NAME": "", "MODEL": "",
+                    "RESULTS_DIR": "", "WORKSHOP_NAME": "", "MODEL": "", "SINGLE_TICKET": "false",
                     "TUTORIAL_PATH": "docs/tutorial with spaces.md",
-                    "SKILL_PATH": "docs/SKILL.md", "TEST_TIMEOUT": "60m",
+                    "INSTRUCTIONS_PATH": "docs/instructions.md", "TEST_TIMEOUT": "60m",
                     "OPENROUTER_API_KEY": "", "GH_TOKEN": "",
                     "TARGET_REPOSITORY": "example/docs", "ISSUE_LABELS": "docstunt"}
 
@@ -148,14 +166,15 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(self.env["RESULTS_DIR"], ".docstunt-results/ci")
         self.assertEqual(self.outputs()["artifact-name"], "docstunt-ci")
         args = self.calls()[0]
-        self.assertEqual(args[:3], ["run", "--", "test-documentation"])
-        self.assertEqual(args[args.index("--tutorial") + 1], self.env["TUTORIAL_PATH"])
+        self.assertEqual(args[:3], ["run", "--", "test-tutorial"])
+        self.assertEqual(args[3], self.env["TUTORIAL_PATH"])
+        self.assertNotIn("--tutorial", args)
+        self.assertEqual(args[args.index("--instructions") + 1], self.env["INSTRUCTIONS_PATH"])
         self.assertNotIn("--model", args)
         self.assertEqual(self.outputs()["result"], "pass")
-        self.assertEqual(self.invoke("generate").returncode, 0)
-        self.assertFalse((directory / "ticket.json").exists())
+        self.assertFalse((directory / "tickets").exists())
         self.assertEqual(self.invoke("upload").returncode, 0)
-        self.assertEqual(len(self.calls()), 2)
+        self.assertEqual(len(self.calls()), 1)
         self.assertEqual(self.invoke("report").returncode, 0)
         self.assertIn("**Result:** pass", (self.root / "summary").read_text())
 
@@ -200,22 +219,21 @@ class ActionTests(unittest.TestCase):
     def test_named_workshop_warn_generates_and_uploads(self):
         self.env["WORKSHOP_NAME"] = "documentation"
         directory = self.run_test(STUB_RESULT="warn", MODEL="provider/model",
-                                  OPENROUTER_API_KEY="model-secret")
+                                  OPENROUTER_API_KEY="model-secret",
+                                  ISSUE_LABELS=" docstunt, documentation ")
         original = (directory / "result.json").read_bytes()
-        response = self.invoke("generate", ISSUE_LABELS=" docstunt, documentation ")
-        self.assertEqual(response.returncode, 0, response.stderr)
-        self.assertEqual(json.loads((directory / "ticket.json").read_text())["labels"],
+        self.assertEqual(json.loads((directory / "tickets/tickets.json").read_text())["tickets"][0]["labels"],
                          ["docstunt", "documentation"])
         response = self.invoke("upload", GH_TOKEN="publication-secret")
         self.assertEqual(response.returncode, 0, response.stderr)
         self.assertEqual(self.invoke("report").returncode, 0)
-        self.assertEqual(self.outputs()["issue-url"], "https://github.com/example/docs/issues/123")
+        self.assertEqual(json.loads(self.outputs()["issue-urls"]), ["https://github.com/example/docs/issues/123"])
         for args in self.calls():
             self.assertEqual(args[args.index("--") - 1], "documentation")
             self.assertNotIn("model-secret", args)
             self.assertNotIn("publication-secret", args)
         self.assertEqual(self.calls()[0][1:3], ["--env", "OPENROUTER_API_KEY"])
-        self.assertEqual(self.calls()[2][1:3], ["--env", "GH_TOKEN"])
+        self.assertEqual(self.calls()[1][1:3], ["--env", "GH_TOKEN"])
         self.assertEqual((directory / "result.json").read_bytes(), original)
 
     def test_failures_still_generate_tickets_and_keep_categories(self):
@@ -224,8 +242,7 @@ class ActionTests(unittest.TestCase):
                 directory = self.run_test(RESULTS_DIR=f"results/{category}", STUB_RESULT="fail",
                                           STUB_EXIT=str(status), STUB_CATEGORY=category)
                 self.assertEqual(self.outputs()["exit-code"], str(status))
-                self.assertEqual(self.invoke("generate").returncode, 0)
-                body = (directory / "ticket.md").read_text()
+                body = (directory / "tickets/001.md").read_text()
                 self.assertIn(f"**Failure category:** {category}", body)
                 self.assertEqual(self.invoke("report").returncode, 0)
                 self.env["RESULTS_DIR"] = ""
@@ -247,6 +264,21 @@ class ActionTests(unittest.TestCase):
         args = self.calls()[0]
         self.assertEqual(args[args.index("--model") + 1], "provider/model")
         self.assertEqual(args[args.index("--timeout") + 1], "60m")
+
+    def test_instructions_input_is_optional(self):
+        self.run_test(INSTRUCTIONS_PATH="")
+        self.assertNotIn("--instructions", self.calls()[0])
+        action = (ROOT / "action.yaml").read_text()
+        instructions_input = action.split("  instructions-path:\n", 1)[1].split("  workshop-name:", 1)[0]
+        self.assertIn("required: false", instructions_input)
+
+    def test_markdown_urls_are_forwarded_unchanged(self):
+        tutorial = "https://example.com/tutorial.md?revision=one"
+        instructions = "https://example.com/notes.md"
+        self.run_test(TUTORIAL_PATH=tutorial, INSTRUCTIONS_PATH=instructions)
+        args = self.calls()[0]
+        self.assertEqual(args[3], tutorial)
+        self.assertEqual(args[args.index("--instructions") + 1], instructions)
 
     def test_multiple_invocations_require_different_results_directories(self):
         self.run_test()
@@ -299,30 +331,39 @@ class ActionTests(unittest.TestCase):
 
     def test_publication_requires_token_only_when_ticket_exists(self):
         self.run_test(STUB_RESULT="warn")
-        self.assertEqual(self.invoke("generate").returncode, 0)
         response = self.invoke("upload")
         self.assertEqual(response.returncode, 2)
         self.assertIn("github-token is required", response.stderr)
-        self.assertEqual(len(self.calls()), 2)
+        self.assertEqual(len(self.calls()), 1)
 
     def test_partial_publication_keeps_issue_url(self):
         directory = self.run_test(STUB_RESULT="warn")
-        self.assertEqual(self.invoke("generate").returncode, 0)
         self.assertEqual(self.invoke("upload", GH_TOKEN="publication-secret", UPLOAD_EXIT="1").returncode, 2)
         self.assertEqual(self.invoke("report").returncode, 0)
-        self.assertEqual(self.outputs()["issue-url"], "https://github.com/example/docs/issues/123")
-        self.assertTrue((directory / "issue-url.txt").exists())
+        self.assertEqual(json.loads(self.outputs()["issue-urls"]), ["https://github.com/example/docs/issues/123"])
+        self.assertIn("issue_url", json.loads((directory / "tickets/tickets.json").read_text())["tickets"][0])
+
+    def test_multiple_issue_urls_and_single_ticket_input(self):
+        for mode, count in (("false", 2), ("true", 1)):
+            with self.subTest(single_ticket=mode):
+                self.env["RESULTS_DIR"] = ""
+                self.run_test(RESULTS_DIR=f"results/{mode}", STUB_RESULT="multi", SINGLE_TICKET=mode)
+                self.assertEqual("--single-ticket" in self.calls()[-1], mode == "true")
+                self.assertEqual(self.invoke("upload", GH_TOKEN="publication-secret").returncode, 0)
+                self.assertEqual(self.invoke("report").returncode, 0)
+                self.assertEqual(len(json.loads(self.outputs()["issue-urls"])), count)
+                self.assertIn("## Observation", (self.root / "summary").read_text())
 
     def test_action_conditions_and_artifact_collection(self):
         action = (ROOT / "action.yaml").read_text()
         self.assertIn("inputs.publish-ticket == 'true'", action)
-        self.assertIn("steps.generate.outcome == 'success'", action)
+        self.assertNotIn("id: generate", action)
         self.assertIn("steps.test.outputs.has-result == 'true'", action)
         self.assertIn("inputs.fail-on-error == 'true'", action)
         self.assertIn("include-hidden-files: true", action)
         self.assertNotIn("continue-on-error: true", action)
         self.assertLess(action.index("uses: actions/upload-artifact"), action.index("run: exit"))
-        self.assertEqual(action.count("WORKSHOP_NAME: ${{ inputs.workshop-name }}"), 4)
+        self.assertEqual(action.count("WORKSHOP_NAME: ${{ inputs.workshop-name }}"), 3)
         self.assertLess(action.index("id: prepare"), action.index("id: test"))
 
 

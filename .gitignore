@@ -1,6 +1,6 @@
 __pycache__/
 .spread-reuse*.yaml
-/.workshop.lock
+.workshop.lock
 /.docstunt-results/
 /*.sdk
 /parts/

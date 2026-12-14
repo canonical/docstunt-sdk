@@ -9,6 +9,7 @@ import test_runner
 
 
 DEFINITION = Path(__file__).resolve().parents[1] / "examples/standalone/workshop.yaml"
+MOUNT_TARGET = "/home/workshop/documentation"
 
 
 def action_script(name):
@@ -28,8 +29,8 @@ class StandaloneTests(unittest.TestCase):
         self.definition_project.mkdir()
         self.docs = self.root / "documentation checkout"
         self.project.rename(self.docs)
-        for name, command in (("test-documentation", "run"),
-                              ("generate-ticket", "generate-ticket"),
+        for name, command in (("test-tutorial", "run"),
+                              ("review-findings", "review-findings"),
                               ("upload-ticket", "upload-ticket")):
             script = self.bin / name
             script.write_text(
@@ -43,7 +44,7 @@ class StandaloneTests(unittest.TestCase):
 
     def invoke(self, action, *args, **environment):
         # Substitute a local directory for the mount target; no LXD mount is made.
-        script = action_script(action).replace("/documentation", '"$DOCUMENTATION_DIR"')
+        script = action_script(action).replace(MOUNT_TARGET, '"$DOCUMENTATION_DIR"')
         return subprocess.run(
             ["bash", "-eo", "pipefail", "-c", script, action, *args],
             cwd=self.definition_project,
@@ -51,9 +52,9 @@ class StandaloneTests(unittest.TestCase):
             capture_output=True, text=True, timeout=15,
         )
 
-    def test_testing_generation_and_upload_share_documentation_directory(self):
-        response = self.invoke("test-documentation", "--tutorial", "tutorial.md",
-                               "--skill", "SKILL.md", "--results-dir", "results",
+    def test_testing_and_upload_share_documentation_directory(self):
+        response = self.invoke("test-tutorial", "tutorial.md",
+                               "--instructions", "instructions.md", "--results-dir", "results",
                                STUB_KIND="warn")
         self.assertEqual(response.returncode, 0, response.stderr)
         results = self.docs / "results"
@@ -62,12 +63,10 @@ class StandaloneTests(unittest.TestCase):
         call = json.loads((self.root / "called.json").read_text())
         self.assertFalse(Path(call["cwd"]).is_relative_to(self.docs))
         self.assertIsNone(call["gh"])
-        response = self.invoke("generate-ticket", "--results-dir", "results")
+        self.assertTrue((results / "tickets/tickets.json").is_file())
+        response = self.invoke("upload-ticket", "results/tickets", "--repo", "example/docs")
         self.assertEqual(response.returncode, 0, response.stderr)
-        self.assertTrue((results / "ticket.json").is_file())
-        response = self.invoke("upload-ticket", "--results-dir", "results", "--repo", "example/docs")
-        self.assertEqual(response.returncode, 0, response.stderr)
-        self.assertEqual((results / "issue-url.txt").read_text().strip(),
+        self.assertEqual(json.loads((results / "tickets/tickets.json").read_text())["tickets"][0]["issue_url"],
                          "https://github.com/example/docs/issues/123")
         self.assertEqual((results / "result.json").read_bytes(), original)
         self.assertEqual(list(self.definition_project.iterdir()), [])
@@ -76,8 +75,8 @@ class StandaloneTests(unittest.TestCase):
         for tutorial, results in (("../standalone/tutorial.md", "results"),
                                   ("tutorial.md", "../escaped-results")):
             with self.subTest(tutorial=tutorial, results=results):
-                response = self.invoke("test-documentation", "--tutorial", tutorial,
-                                       "--skill", "SKILL.md", "--results-dir", results)
+                response = self.invoke("test-tutorial", tutorial,
+                                       "--instructions", "instructions.md", "--results-dir", results)
                 self.assertEqual(response.returncode, 2, response.stderr)
         self.assertFalse((self.root / "called.json").exists())
         self.assertFalse((self.root / "escaped-results").exists())
@@ -85,10 +84,19 @@ class StandaloneTests(unittest.TestCase):
     def test_definition_uses_published_sdk_and_grafts_mount(self):
         definition = DEFINITION.read_text()
         self.assertIn('name: docstunt\n    channel: "latest/edge"\n    plugs:', definition)
-        self.assertIn("documentation:\n        interface: mount\n        workshop-target: /documentation", definition)
+        self.assertIn(f"documentation:\n        interface: mount\n        workshop-target: {MOUNT_TARGET}", definition)
         self.assertNotIn("try-docstunt", definition)
-        self.assertEqual(definition.count("    cd /documentation"), 3)
-        self.assertIn("DOCSTUNT_PROJECT_DIR=/documentation", action_script("test-documentation"))
+        self.assertEqual(definition.count(f"    cd {MOUNT_TARGET}"), 3)
+        self.assertIn(f"DOCSTUNT_PROJECT_DIR={MOUNT_TARGET}", action_script("test-tutorial"))
+        self.assertIn(f"DOCSTUNT_PROJECT_DIR={MOUNT_TARGET}", action_script("review-findings"))
+
+    def test_review_uses_mounted_run_and_requires_an_interactive_terminal(self):
+        response = self.invoke("test-tutorial", "tutorial.md", "--results-dir", "results", STUB_KIND="warn")
+        self.assertEqual(response.returncode, 0, response.stderr)
+        response = self.invoke("review-findings", "results", "--instructions", "next-run.md")
+        self.assertEqual(response.returncode, 2)
+        self.assertIn("requires an interactive terminal", response.stderr)
+        self.assertFalse((self.docs / "next-run.md").exists())
 
 
 if __name__ == "__main__":

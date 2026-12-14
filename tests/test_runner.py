@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 SHARED = Path(os.environ.get("DOCSTUNT_ASSETS") or Path(__file__).resolve().parents[1] / "scripts")
 spec = importlib.util.spec_from_file_location("docstunt", SHARED / "docstunt.py")
@@ -26,7 +27,7 @@ if args == ['--version']:
 if 'api' in args:
     print(json.dumps({'data': [{'type': 'assistant', 'model': {'providerID': 'opencode', 'id': 'big-pickle'}}], 'cursor': {}}))
     sys.exit(0)
-pathlib.Path(os.environ['STUB_CALL']).write_text(json.dumps({'args': args, 'cwd': os.getcwd(), 'gh': os.getenv('GH_TOKEN'), 'db': os.getenv('OPENCODE_DB'), 'config': os.getenv('OPENCODE_CONFIG'), 'instructions': os.getenv('DOCSTUNT_AGENTS_DIR')}))
+pathlib.Path(os.environ['STUB_CALL']).write_text(json.dumps({'args': args, 'cwd': os.getcwd(), 'gh': os.getenv('GH_TOKEN'), 'db': os.getenv('OPENCODE_DB'), 'config': os.getenv('OPENCODE_CONFIG'), 'instructions': os.getenv('DOCSTUNT_CONFIG_DIR')}))
 kind = os.getenv('STUB_KIND', 'pass')
 print(json.dumps({'type': 'step_start', 'sessionID': 'ses_stub', 'part': {}}), flush=True)
 if kind == 'live':
@@ -44,11 +45,21 @@ if kind == 'error-zero':
     print(json.dumps({'type': 'error', 'error': {'message': 'auth failed'}}))
     sys.exit(0)
 target = json.loads(re.search(r'Write exactly one final report to (".*?")\.', args[-1])[1])
-result = 'FAIL' if kind == 'fail' else 'WARN' if kind == 'warn' else 'PASS'
-findings = 'An output drifted.' if kind in ('warn', 'findings') else 'No findings.'
-suggestions = 'Update the output.' if kind in ('warn', 'suggestions') else 'None.'
-report = f'## Result: {result}\n\n## Steps performed\n1. Search — ok.\n\n## Findings\n{findings}\n\n## Suggested changes\n{suggestions}\n'
-if kind == 'malformed': report += '\n## Findings\nDuplicate section\n'
+result = 'FAIL' if kind == 'fail' else 'WARN' if kind in ('warn', 'multi') else 'PASS'
+issues = []
+if kind in ('warn', 'fail', 'findings', 'suggestions', 'multi'):
+    root = pathlib.Path(target).parent / 'findings'
+    root.mkdir(exist_ok=True)
+    for number in range(1, 3 if kind == 'multi' else 2):
+        title = f'Output drift {number}'
+        if os.getenv('STUB_SECRET_TITLE'): title += ' ' + os.getenv('OPENROUTER_API_KEY', '')
+        (root / f'{number:03d}.md').write_text(
+            f'# {title}\n\n## Step\nSearch.\n\n## Observation\nAn output drifted. '
+            + os.getenv('OPENROUTER_API_KEY', '') + '\n\n## Suggested changes\nUpdate the output.\n')
+        issues.append(f'{number}. [{title}](findings/{number:03d}.md)')
+issue_text = '\n'.join(issues) or 'None.'
+report = f'## Result: {result}\n\n## Steps performed\n1. Search — ok.\n\n## Issues\n{issue_text}\n'
+if kind == 'malformed': report += '\n## Issues\nDuplicate section\n'
 if kind != 'missing': pathlib.Path(target).write_text(report)
 print(json.dumps({'type': 'tool_use', 'sessionID': 'ses_stub', 'part': {'tool': 'shell', 'state': {'status': 'completed', 'input': {'command': 'grep needle search-data'}, 'output': '100 matching lines; ' + os.getenv('OPENROUTER_API_KEY', '')}}}), flush=True)
 print(json.dumps({'type': 'reasoning', 'part': {'text': 'Private reasoning must not appear in the live view'}}), flush=True)
@@ -61,7 +72,12 @@ print(os.getenv('OPENROUTER_API_KEY', 'no-key'))
 GH = r'''#!/usr/bin/env python3
 import json, os, pathlib, sys
 pathlib.Path(os.environ['GH_STUB_CALL']).write_text(json.dumps(sys.argv[1:]))
-print('https://github.com/example/docs/issues/123')
+log = pathlib.Path(os.environ['GH_STUB_CALL'] + '.log')
+with log.open('a') as stream: stream.write(json.dumps(sys.argv[1:]) + '\n')
+number = len(log.read_text().splitlines())
+if str(number) == os.environ.get('GH_STUB_FAIL_AT'):
+    sys.exit(1)
+print(f'https://github.com/example/docs/issues/{122 + number}')
 sys.exit(int(os.getenv('GH_STUB_EXIT', '0')))
 '''
 
@@ -74,7 +90,7 @@ class RunnerTests(unittest.TestCase):
         self.project = self.root / "project"
         self.project.mkdir()
         (self.project / "tutorial.md").write_text("# Tutorial\n")
-        (self.project / "SKILL.md").write_text("# Skill\n")
+        (self.project / "instructions.md").write_text("# Tutorial instructions\n")
         self.bin = self.root / "bin"
         self.bin.mkdir()
         for name, text in (("opencode", OPENCODE), ("gh", GH)):
@@ -99,7 +115,7 @@ class RunnerTests(unittest.TestCase):
         )
 
     def run_test(self, *args, **environment):
-        response = self.invoke("run", "--tutorial", "tutorial.md", "--skill", "SKILL.md",
+        response = self.invoke("run", "tutorial.md", "--instructions", "instructions.md",
                                "--results-dir", "results", *args, **environment)
         path = self.project / "results/result.json"
         self.info = json.loads(path.read_text()) if path.exists() else None
@@ -116,7 +132,11 @@ class RunnerTests(unittest.TestCase):
         self.assertNotIn("--model", call["args"])
         self.assertIn("--standalone", call["args"])
         self.assertIsNone(call["gh"])
-        self.assertEqual(call["config"], str(tester.ASSETS / "opencode.json"))
+        self.assertEqual(call["config"], str(Path(call["cwd"]) / "opencode.json"))
+        config = json.loads(Path(call["config"]).read_text())
+        self.assertEqual(config["instructions"], ["{env:DOCSTUNT_CONFIG_DIR}/DocStunt.md",
+                                                str(self.project / "instructions.md")])
+        self.assertEqual(self.info["instructions"], "instructions.md")
         self.assertEqual(call["instructions"], str(tester.ASSETS))
         self.assertTrue(call["db"].startswith(call["cwd"]))
         self.assertFalse(Path(call["cwd"]).is_relative_to(self.project))
@@ -130,11 +150,60 @@ class RunnerTests(unittest.TestCase):
         args = json.loads((self.root / "called.json").read_text())["args"]
         self.assertEqual(args[args.index("--model") + 1], "opencode/big-pickle")
 
+    def test_run_without_supplemental_instructions_uses_only_general_instructions(self):
+        response = self.invoke("run", "tutorial.md", "--results-dir", "results")
+        self.assertEqual(response.returncode, 0, response.stderr)
+        info = json.loads((self.project / "results/result.json").read_text())
+        self.assertIsNone(info["instructions"])
+        call = json.loads((self.root / "called.json").read_text())
+        config = json.loads(Path(call["config"]).read_text())
+        self.assertEqual(config["instructions"], ["{env:DOCSTUNT_CONFIG_DIR}/DocStunt.md"])
+        self.assertIn("No tutorial-specific instructions were supplied", call["args"][-1])
+        self.assertNotIn(str(self.project / "instructions.md"), call["args"][-1])
+        self.assertIn("Instructions: not supplied", (self.project / "results/environment.txt").read_text())
+
+    def test_explicit_instructions_must_exist_and_stay_inside_project(self):
+        for instructions in ("missing.md", "../instructions.md", str(self.project / "instructions.md")):
+            with self.subTest(instructions=instructions):
+                response = self.invoke("run", "tutorial.md", "--instructions", instructions)
+                self.assertEqual(response.returncode, 2, response.stderr)
+        self.assertFalse((self.root / "called.json").exists())
+
+    def test_tutorial_command_entry_point(self):
+        response = subprocess.run(
+            [str(SHARED / "test-tutorial"), "--help"],
+            capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(response.returncode, 0, response.stderr)
+        self.assertIn("TUTORIAL", response.stdout)
+        self.assertNotIn("--tutorial", response.stdout)
+        self.assertIn("--results-dir", response.stdout)
+        self.assertIn("--instructions", response.stdout)
+        self.assertIn("--label", response.stdout)
+
+    def test_tutorial_positional_accepts_spaces_and_options_before_or_after(self):
+        (self.project / "tutorial with spaces.md").write_text("# Tutorial\n")
+        for index, arguments in enumerate((
+            ("tutorial with spaces.md", "--instructions", "instructions.md"),
+            ("--instructions", "instructions.md", "tutorial with spaces.md"),
+        )):
+            with self.subTest(arguments=arguments):
+                response = self.invoke("run", *arguments, "--results-dir", f"positional-{index}")
+                self.assertEqual(response.returncode, 0, response.stderr)
+                info = json.loads((self.project / f"positional-{index}/result.json").read_text())
+                self.assertEqual(info["tutorial"], "tutorial with spaces.md")
+
+    def test_tutorial_positional_is_required(self):
+        response = self.invoke("run", "--instructions", "instructions.md")
+        self.assertEqual(response.returncode, 2)
+        self.assertIn("TUTORIAL", response.stderr)
+        self.assertFalse((self.root / "called.json").exists())
+
     def test_default_milestones_and_verbose_events(self):
         for verbose in (False, True):
             with self.subTest(verbose=verbose):
                 response = self.invoke(
-                    "run", "--tutorial", "tutorial.md", "--skill", "SKILL.md",
+                    "run", "tutorial.md", "--instructions", "instructions.md",
                     "--results-dir", f"verbose-{verbose}", *(["--verbose"] if verbose else []),
                 )
                 self.assertEqual(response.returncode, 0, response.stderr)
@@ -154,8 +223,8 @@ class RunnerTests(unittest.TestCase):
     def test_progress_arrives_before_agent_finishes(self):
         gate = self.root / "release-agent"
         process = subprocess.Popen(
-            [sys.executable, str(SHARED / "docstunt.py"), "run", "--tutorial", "tutorial.md",
-             "--skill", "SKILL.md", "--results-dir", "live", "--verbose"],
+            [sys.executable, str(SHARED / "docstunt.py"), "run", "tutorial.md",
+             "--instructions", "instructions.md", "--results-dir", "live", "--verbose"],
             env={**self.environment, "STUB_KIND": "live", "STUB_GATE": str(gate)},
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
@@ -221,7 +290,7 @@ class RunnerTests(unittest.TestCase):
         for kind, code, result in (("warn", 0, "warn"), ("fail", 1, "fail"),
                                    ("findings", 0, "warn"), ("suggestions", 0, "warn")):
             with self.subTest(kind=kind):
-                response = self.invoke("run", "--tutorial", "tutorial.md", "--skill", "SKILL.md",
+                response = self.invoke("run", "tutorial.md", "--instructions", "instructions.md",
                                        "--results-dir", kind, STUB_KIND=kind)
                 self.assertEqual(response.returncode, code, response.stderr)
                 directory = self.project / kind
@@ -235,7 +304,7 @@ class RunnerTests(unittest.TestCase):
                               ("error", "agent_error"), ("error-zero", "agent_error"),
                               ("timeout", "timeout")):
             with self.subTest(kind=kind):
-                response = self.invoke("run", "--tutorial", "tutorial.md", "--skill", "SKILL.md",
+                response = self.invoke("run", "tutorial.md", "--instructions", "instructions.md",
                                        "--results-dir", kind, "--timeout", "0.5s", STUB_KIND=kind)
                 self.assertEqual(response.returncode, 2, response.stderr)
                 directory = self.project / kind
@@ -259,16 +328,16 @@ class RunnerTests(unittest.TestCase):
     def test_invalid_timeout(self):
         for value in ("0s", "-1s", "60", "nan"):
             with self.subTest(value=value):
-                response = self.invoke("run", "--tutorial", "tutorial.md", "--skill", "SKILL.md", "--timeout", value)
+                response = self.invoke("run", "tutorial.md", "--instructions", "instructions.md", "--timeout", value)
                 self.assertEqual(response.returncode, 2)
         self.assertFalse((self.root / "called.json").exists())
 
     def test_path_escape_and_missing_input(self):
         (self.project / "outside").symlink_to(self.root, target_is_directory=True)
         for path in ("../secret", str(self.project / "tutorial.md"), "outside/secret", "missing.md"):
-            response = self.invoke("run", "--tutorial", path, "--skill", "SKILL.md")
+            response = self.invoke("run", path, "--instructions", "instructions.md")
             self.assertEqual(response.returncode, 2, response.stderr)
-        response = self.invoke("run", "--tutorial", "tutorial.md", "--skill", "SKILL.md", "--results-dir", "../output")
+        response = self.invoke("run", "tutorial.md", "--instructions", "instructions.md", "--results-dir", "../output")
         self.assertEqual(response.returncode, 2)
         self.assertFalse((self.root / "called.json").exists())
 
@@ -279,31 +348,32 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(before, (self.project / "results/result.json").read_bytes())
 
     def test_ticket_and_upload(self):
-        self.assertEqual(self.run_test(STUB_KIND="warn").returncode, 0)
+        self.assertEqual(self.run_test("--label", "documentation", "--label", "docstunt",
+                                       STUB_KIND="warn").returncode, 0)
         directory = str(self.project / "results")
-        response = self.invoke("generate-ticket", "--results-dir", directory, "--label", "documentation")
-        self.assertEqual(response.returncode, 0, response.stderr)
-        ticket = json.loads((Path(directory) / "ticket.json").read_text())
-        self.assertEqual(ticket["labels"], ["documentation"])
-        self.assertIn("**Failure category:** no_failure", (Path(directory) / "ticket.md").read_text())
+        ticket = json.loads((Path(directory) / "tickets/tickets.json").read_text())["tickets"][0]
+        self.assertEqual(ticket["labels"], ["documentation", "docstunt"])
+        self.assertIn("**Failure category:** no_failure", (Path(directory) / "tickets/001.md").read_text())
         self.assertFalse((self.root / "gh.json").exists())
-        before = (Path(directory) / "ticket.md").read_bytes()
-        self.assertEqual(self.invoke("generate-ticket", "--results-dir", directory).returncode, 2)
-        self.assertEqual(before, (Path(directory) / "ticket.md").read_bytes())
-        response = self.invoke("upload-ticket", "--results-dir", directory, "--repo", "example/docs")
+        before = (Path(directory) / "tickets/001.md").read_bytes()
+        with self.assertRaisesRegex(ValueError, "Ticket files already exist"):
+            tester.generate_tickets(directory)
+        self.assertEqual(before, (Path(directory) / "tickets/001.md").read_bytes())
+        response = self.invoke("upload-ticket", str(Path(directory) / "tickets"), "--repo", "example/docs")
         self.assertEqual(response.returncode, 0, response.stderr)
         call = json.loads((self.root / "gh.json").read_text())
         self.assertEqual(call[:2], ["issue", "create"])
         self.assertIn("--body-file", call)
         self.assertIn("documentation", call)
-        self.assertIn("/issues/123", (Path(directory) / "issue-url.txt").read_text())
-        self.assertEqual(self.invoke("upload-ticket", "--results-dir", directory, "--repo", "example/docs").returncode, 2)
+        manifest = json.loads((Path(directory) / "tickets/tickets.json").read_text())
+        self.assertIn("/issues/123", manifest["tickets"][0]["issue_url"])
+        self.assertEqual(self.invoke("upload-ticket", str(Path(directory) / "tickets"), "--repo", "example/docs").returncode, 0)
+        self.assertEqual(len((self.root / "gh.json.log").read_text().splitlines()), 1)
 
     def test_same_relative_results_dir_throughout_pipeline(self):
         steps = (
-            ("run", "--tutorial", "tutorial.md", "--skill", "SKILL.md", "--results-dir", "bundle"),
-            ("generate-ticket", "--results-dir", "bundle"),
-            ("upload-ticket", "--results-dir", "bundle", "--repo", "example/docs"),
+            ("run", "tutorial.md", "--instructions", "instructions.md", "--results-dir", "bundle"),
+            ("upload-ticket", "bundle/tickets", "--repo", "example/docs"),
         )
         original_result = None
         for command, *args in steps:
@@ -314,12 +384,12 @@ class RunnerTests(unittest.TestCase):
                 if original_result is None:
                     original_result = result
                 self.assertEqual(result, original_result)
-        for filename in ("report.md", "result.json", "ticket.md", "ticket.json", "issue-url.txt"):
+        for filename in ("report.md", "result.json", "findings/001.md", "tickets/001.md", "tickets/tickets.json"):
             self.assertTrue((self.project / "bundle" / filename).is_file())
 
     def test_testing_selects_unique_results_dir_by_default(self):
         for _ in range(2):
-            response = self.invoke("run", "--tutorial", "tutorial.md", "--skill", "SKILL.md")
+            response = self.invoke("run", "tutorial.md", "--instructions", "instructions.md")
             self.assertEqual(response.returncode, 0, response.stderr)
         results = list((self.project / ".docstunt-results").glob("*/result.json"))
         self.assertEqual(len(results), 2)
@@ -328,30 +398,57 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(json.loads(result.read_text())["result"], "pass")
 
     def test_results_dir_help_and_required_ticket_arguments(self):
-        for command in ("run", "generate-ticket", "upload-ticket"):
+        for command in ("run", "upload-ticket"):
             with self.subTest(command=command):
                 response = self.invoke(command, "--help")
                 self.assertEqual(response.returncode, 0, response.stderr)
-                self.assertIn("--results-dir", response.stdout)
-        for command, args in (("generate-ticket", []), ("upload-ticket", ["--repo", "example/docs"])):
+                self.assertIn("--results-dir" if command == "run" else "TICKETS_DIR", response.stdout)
+        for command, args in (("upload-ticket", ["--repo", "example/docs"]),):
             with self.subTest(command=command):
                 response = self.invoke(command, *args)
                 self.assertEqual(response.returncode, 2)
-                self.assertIn("--results-dir", response.stderr)
+                self.assertIn("TICKETS_DIR", response.stderr)
         self.assertFalse((self.root / "called.json").exists())
         self.assertFalse((self.root / "gh.json").exists())
 
     def test_pass_produces_no_ticket(self):
-        self.run_test()
-        response = self.invoke("generate-ticket", "--results-dir", str(self.project / "results"))
+        response = self.run_test()
         self.assertEqual(response.returncode, 0)
-        self.assertFalse((self.project / "results/ticket.json").exists())
+        self.assertFalse((self.project / "results/tickets").exists())
+
+    def test_failures_automatically_prepare_ticket_without_publishing(self):
+        for kind, status, category in (("warn", 0, "no_failure"),
+                                       ("fail", 1, "tutorial_failure"),
+                                       ("error", 2, "agent_error")):
+            with self.subTest(kind=kind):
+                response = self.invoke("run", "tutorial.md", "--results-dir", kind, STUB_KIND=kind)
+                self.assertEqual(response.returncode, status, response.stderr)
+                directory = self.project / kind
+                self.assertTrue((directory / "tickets/tickets.json").is_file())
+                self.assertIn(f"**Failure category:** {category}", (directory / "tickets/001.md").read_text())
+        self.assertFalse((self.root / "gh.json").exists())
+
+    def test_ticket_generation_error_preserves_test_results(self):
+        with patch.dict(os.environ, {**self.environment, "STUB_KIND": "warn"}), \
+                patch.object(tester, "generate_tickets", side_effect=OSError("Cannot write ticket")), \
+                patch("sys.stdout", new_callable=io.StringIO), \
+                patch("sys.stderr", new_callable=io.StringIO) as errors:
+            status = tester.main(["run", "tutorial.md", "--results-dir", "ticket-error"])
+        self.assertEqual(status, 2)
+        self.assertIn("Error generating ticket", errors.getvalue())
+        directory = self.project / "ticket-error"
+        info = json.loads((directory / "result.json").read_text())
+        self.assertEqual(info["result"], "warn")
+        self.assertEqual(info["completion_status"], "completed")
+        self.assertEqual(info["failure_category"], "no_failure")
+        self.assertTrue((directory / "report.md").is_file())
+        self.assertTrue((directory / "transcript.log").is_file())
 
     def test_legacy_null_category_renders_without_rewriting_result(self):
         for kind, expected in (("warn", "no_failure"), ("fail", "tutorial_failure"), ("error", "agent_error")):
             with self.subTest(kind=kind):
                 directory = self.project / kind
-                self.invoke("run", "--tutorial", "tutorial.md", "--skill", "SKILL.md",
+                self.invoke("run", "tutorial.md", "--instructions", "instructions.md",
                             "--results-dir", kind, STUB_KIND=kind)
                 path = directory / "result.json"
                 info = json.loads(path.read_text())
@@ -359,9 +456,11 @@ class RunnerTests(unittest.TestCase):
                     info["failure_category"] = None
                     path.write_text(json.dumps(info))
                 before = path.read_bytes()
-                response = self.invoke("generate-ticket", "--results-dir", str(directory))
-                self.assertEqual(response.returncode, 0, response.stderr)
-                self.assertIn(f"**Failure category:** {expected}", (directory / "ticket.md").read_text())
+                (directory / "tickets/001.md").unlink()
+                (directory / "tickets/tickets.json").unlink()
+                (directory / "tickets").rmdir()
+                tester.generate_tickets(directory)
+                self.assertIn(f"**Failure category:** {expected}", (directory / "tickets/001.md").read_text())
                 self.assertEqual(path.read_bytes(), before)
 
     def test_legacy_category_fallbacks(self):
@@ -381,18 +480,18 @@ class RunnerTests(unittest.TestCase):
         self.run_test(STUB_KIND="fail")
         directory = str(self.project / "results")
         before = (Path(directory) / "result.json").read_bytes()
-        self.invoke("generate-ticket", "--results-dir", directory)
-        response = self.invoke("upload-ticket", "--results-dir", directory, "--repo", "example/docs", GH_STUB_EXIT="1")
+        response = self.invoke("upload-ticket", str(Path(directory) / "tickets"), "--repo", "example/docs", GH_STUB_EXIT="1")
         self.assertEqual(response.returncode, 2)
-        self.assertTrue((Path(directory) / "issue-url.txt").exists())
+        manifest = json.loads((Path(directory) / "tickets/tickets.json").read_text())
+        self.assertIn("issue_url", manifest["tickets"][0])
         self.assertEqual(before, (Path(directory) / "result.json").read_bytes())
 
     def test_report_contract(self):
         path = self.root / "report.md"
         tester.failure_report(path, "probe")
         original = path.read_text()
-        for text in (original.replace("## Findings", "## Environment"),
-                     original + "\n## Result: FAIL\n", original.replace("## Findings", "### Findings")):
+        for text in (original.replace("## Issues", "## Environment"),
+                     original + "\n## Result: FAIL\n", original.replace("## Issues", "### Issues")):
             path.write_text(text)
             with self.assertRaises(ValueError):
                 tester.normalize_report(path)

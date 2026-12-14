@@ -14,6 +14,8 @@ or periodically in CI to catch drift.
 for WARN/FAIL results, or one combined ticket with `--single-ticket`.
 Publication stays separate through `upload-ticket`,
 so you can review findings before publishing them or automate the full pipeline.
+Use the interactive `review-findings` action to discuss findings one by one
+and write your own instructions for the next run.
 `test-tutorial` takes the tutorial path as its required positional argument.
 Tutorial-specific guidance can be supplied with the optional `--instructions` flag.
 Both inputs accept local files or HTTP(S) URLs to raw Markdown.
@@ -24,6 +26,8 @@ See [HOWTO.md](HOWTO.md) for tutorial testing, CI recipes, and SDK development.
 The reference definition is in [examples/workshop.yaml](examples/workshop.yaml).
 To try it without adding a definition to your documentation checkout,
 see [the standalone Workshop](HOWTO.md#use-the-standalone-workshop).
+See [reviewing findings](HOWTO.md#review-findings-and-write-instructions)
+for the interactive instructions-writing workflow.
 
 ## Development and release branches
 

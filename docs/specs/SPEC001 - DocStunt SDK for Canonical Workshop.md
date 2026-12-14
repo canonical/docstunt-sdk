@@ -182,7 +182,48 @@ Testing includes ticket generation; upload remains a separate command.
 | `--label` | Repeatable label for the automatically generated WARN/FAIL ticket; defaults to `docstunt`. |
 | `--single-ticket` | Combine all findings into one ticket; default is one ticket per finding. |
 
-The runner must:
+### Interactive instructions authoring
+
+Provide a separate local action:
+
+```bash
+workshop run --interactive -- review-findings .docstunt-results/example \
+  --instructions docs/example-instructions.md
+```
+
+`review-findings RESULTS_DIR --instructions FILE [--model PROVIDER/MODEL]`
+opens an interactive OpenCode session with the SDK-shipped Markdown agent
+`config/agents/docstunt-review.md`.
+Keep its description, primary mode, base permissions, and behavioural prompt
+in that file. Use JSON-compatible YAML frontmatter to avoid a YAML runtime
+dependency. Place the agent in the private workspace's `.opencode/agents/`
+directory, extending its permissions with the run-specific paths.
+Keep `review-opencode.json` limited to common settings and agent selection.
+Do not load `DocStunt.md` as the reviewer's instructions; it is read-only reference
+material for the tester's boundaries.
+Read the report, ordered findings, available source snapshots, and existing
+instructions. Review one finding at a time and ask the user to classify it as a
+defect, acceptable variation, automation adaptation, environment prerequisite,
+or deferred item. Only confirmed guidance is written, incrementally, to the
+local user-owned destination outside the run artifacts.
+Real defects do not become exemptions, and no shell execution, environment
+repair, network access, delegation, or publication is permitted by review tools.
+
+The destination stays in `/project`, or the mounted documentation checkout in
+standalone mode, so it remains accessible and committable outside Workshop.
+Use a private working directory and an explicit review configuration;
+tool permissions allow reading named evidence and editing only the instructions
+destination (with approval) and the run's `review.json` record.
+These permissions are not an OS sandbox.
+Do not alter the original report, findings, result metadata, or tickets.
+Persist per-finding decisions and source checksums in `review.json` so a new
+session can continue an interrupted review without losing confirmed edits.
+Reject noninteractive use; when no findings exist, exit without a model session.
+Do not add this interactive workflow to the composite CI action.
+
+### Tutorial execution requirements
+
+The tutorial runner must:
 
 1. Validate paths and options before invoking OpenCode.
 2. Reject local tutorial or instructions paths resolving outside `/project`.

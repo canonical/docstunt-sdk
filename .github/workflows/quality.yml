@@ -26,5 +26,5 @@ jobs:
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
       - name: Lint shell entry points and hooks
         run: |
-          shellcheck scripts/test-tutorial \
+          shellcheck scripts/test-tutorial scripts/review-findings \
             scripts/upload-ticket hooks/setup-base hooks/check-health

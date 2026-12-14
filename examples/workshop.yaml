@@ -10,4 +10,5 @@ sdks:
     channel: "latest/stable"
 actions:
   test-tutorial: test-tutorial "$@"
+  review-findings: review-findings "$@"
   upload-ticket: upload-ticket "$@"

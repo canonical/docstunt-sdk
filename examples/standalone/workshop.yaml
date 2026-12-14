@@ -16,6 +16,9 @@ actions:
   test-tutorial: |
     cd /home/workshop/documentation || exit 2
     DOCSTUNT_PROJECT_DIR=/home/workshop/documentation test-tutorial "$@"
+  review-findings: |
+    cd /home/workshop/documentation || exit 2
+    DOCSTUNT_PROJECT_DIR=/home/workshop/documentation review-findings "$@"
   upload-ticket: |
     cd /home/workshop/documentation || exit 2
     upload-ticket "$@"

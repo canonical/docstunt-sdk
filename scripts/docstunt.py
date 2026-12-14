@@ -725,6 +725,164 @@ def upload(args):
     return 0
 
 
+def read_review_agent():
+    """Use JSON-compatible YAML frontmatter to retain a stdlib-only SDK runtime."""
+    text = (ASSETS / "agents/docstunt-review.md").read_text()
+    if not text.startswith("---\n"):
+        raise ValueError("Review agent definition must start with frontmatter")
+    header, separator, prompt = text[4:].partition("\n---\n")
+    if not separator or not prompt.strip():
+        raise ValueError("Review agent definition must include frontmatter and a prompt")
+    return json.loads(header), prompt
+
+
+def review_findings(args):
+    """Start a separate interactive authoring session without rerunning the test."""
+    project = Path(os.environ.get("DOCSTUNT_PROJECT_DIR", "/project")).resolve(strict=True)
+    directory = project_path(project, args.results_dir)
+    report = project_path(directory, "report.md", file=True)
+    info_path = project_path(directory, "result.json", file=True)
+    info = json.loads(info_path.read_text())
+    if not isinstance(info, dict) or info.get("schema_version") != 1 or normalize_report(report, write=False) != info.get("result"):
+        raise ValueError("Report and result.json disagree or are unsupported")
+    findings = report_findings(report)
+    if input_is_url(args.instructions):
+        raise ValueError("Instructions destination must be a local path, not a URL")
+    destination = project_path(project, args.instructions)
+    if (destination == project or destination.is_relative_to(directory)
+            or destination.is_relative_to(ASSETS.resolve())
+            or (destination.exists() and not destination.is_file())):
+        raise ValueError("Instructions destination must be a file outside the run artifacts and SDK configuration")
+    if any(character in str(destination) for character in "*?"):
+        raise ValueError("Instructions path must not contain permission wildcard characters")
+    if not findings:
+        print("No findings to review; instructions were not changed.")
+        return 0
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        raise ValueError("review-findings requires an interactive terminal; use workshop run --interactive")
+    if not shutil.which("opencode"):
+        raise ValueError("OpenCode is not on PATH; include the opencode SDK")
+    probe = subprocess.run(["opencode", "--version"], capture_output=True, text=True, timeout=5)
+    if probe.returncode or not re.search(r"\bv?2\.", probe.stdout):
+        raise ValueError("OpenCode V2 is required (SDK channel 2/stable)")
+
+    # Read only explicit inputs, not arbitrary neighboring checkout files.
+    readable = {report.resolve(), info_path.resolve(), ASSETS / "DocStunt.md",
+                ASSETS / "agents/docstunt-review.md", destination}
+    readable.update(project_path(directory.resolve(), item["file"], file=True) for item in findings)
+    for filename in ("environment.txt", "transcript.log"):
+        if (directory / filename).is_file():
+            readable.add(project_path(directory.resolve(), filename, file=True))
+    context = {}
+    for kind in ("tutorial", "instructions"):
+        value = info.get(kind)
+        if not value:
+            continue
+        if input_is_url(value):
+            snapshot = info.get("sources", {}).get(kind, {}).get("file")
+            path = project_path(directory.resolve(), snapshot, file=True) if snapshot else None
+        else:
+            path = project_path(project, value)
+            if not path.is_file():
+                path = None
+        if path:
+            if kind == "tutorial" and path == destination:
+                raise ValueError("Instructions destination must not overwrite the tutorial")
+            readable.add(path)
+            context[kind] = str(path)
+
+    record_path = directory / "review.json"
+    if record_path.is_symlink():
+        raise ValueError("Review record must not be a symbolic link")
+    identity = [{"file": item["file"],
+                 "sha256": hashlib.sha256((directory / item["file"]).read_bytes()).hexdigest()}
+                for item in findings]
+    relative_destination = destination.relative_to(project).as_posix()
+
+    def validate_record(record):
+        if (not isinstance(record, dict) or record.get("schema_version") != 1
+                or record.get("instructions_file") != relative_destination
+                or not isinstance(record.get("findings"), list)
+                or len(record["findings"]) != len(identity)):
+            raise ValueError("Review record does not match these findings and instructions destination")
+        for item, original in zip(record["findings"], identity):
+            if (not isinstance(item, dict) or item.get("file") != original["file"] or item.get("sha256") != original["sha256"]
+                    or item.get("decision") not in {"pending", "defect", "variation", "adaptation", "environment", "deferred"}
+                    or not isinstance(item.get("note"), str)):
+                raise ValueError("Invalid review decision or changed finding; preserve the original run artifacts")
+
+    work_parent = Path(os.environ.get("DOCSTUNT_WORK_DIR", tempfile.gettempdir())).resolve()
+    if work_parent.is_relative_to(project):
+        raise ValueError("The review working directory must be outside the project")
+    readable.add(record_path.resolve())
+    if any(character in str(path) for path in readable for character in "*?"):
+        raise ValueError("Review paths must not contain permission wildcard characters")
+    if record_path.exists():
+        validate_record(json.loads(record_path.read_text()))
+    else:
+        write_json(record_path, {"schema_version": 1, "instructions_file": relative_destination,
+                                 "findings": [{**item, "decision": "pending", "note": ""} for item in identity]})
+    work = Path(tempfile.mkdtemp(prefix="docstunt-review-", dir=work_parent))
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    agent, agent_prompt = read_review_agent()
+    permissions = list(agent["permissions"])
+    boundaries = {path.parent for path in readable}
+    for boundary in sorted(boundaries):
+        permissions.append({"action": "external_directory", "resource": str(boundary / "*"), "effect": "allow"})
+    for path in sorted(readable):
+        permissions.append({"action": "read", "resource": str(path), "effect": "allow"})
+    permissions += [
+        {"action": "edit", "resource": str(destination), "effect": "ask"},
+        {"action": "edit", "resource": str(record_path.resolve()), "effect": "allow"},
+    ]
+    config = json.loads((ASSETS / "review-opencode.json").read_text())
+    config["permissions"] = permissions
+    # OpenCode discovers the Markdown agent and applies its rules after globals.
+    agent["permissions"] = permissions
+    agents_dir = work / ".opencode/agents"
+    agents_dir.mkdir(parents=True, mode=0o700)
+    (agents_dir / "docstunt-review.md").write_text(
+        "---\n" + json.dumps(agent, indent=2) + "\n---\n" + agent_prompt
+    )
+    if args.model:
+        config["model"] = args.model
+    config_path = work / "opencode.json"
+    write_json(config_path, config)
+    environment = os.environ.copy()
+    for key in ("GH_TOKEN", "GITHUB_TOKEN", "OPENCODE_SERVER"):
+        environment.pop(key, None)
+    environment["OPENCODE_CONFIG"] = str(config_path)
+    environment["DOCSTUNT_CONFIG_DIR"] = str(ASSETS)
+    if environment.get("OPENROUTER_API_KEY"):
+        environment["OPENCODE_DB"] = str(work / "opencode.db")
+    prompt = (
+        "Help the user write their own efficient tutorial-specific instructions. "
+        "Review findings one by one and wait for agreement before editing instructions. "
+        f"Report: {json.dumps(str(report))}. Result metadata: {json.dumps(str(info_path))}. "
+        f"Findings in order: {json.dumps([str(directory / item['file']) for item in findings])}. "
+        f"Available source context: {json.dumps(context)}. "
+        f"Instructions destination (the only user document you may edit): {json.dumps(str(destination))}. "
+        f"Review record: {json.dumps(str(record_path))}. "
+        f"Consult {json.dumps(str(ASSETS / 'DocStunt.md'))} only as reference for tester boundaries. "
+        "Preserve existing instructions and save only confirmed changes. A real defect needs no exemption. "
+        "Do not run commands, repair the environment, publish tickets, or modify the test artifacts. "
+        "If a review record exists, use its decisions to continue; no need to redo confirmed findings."
+    )
+    print(f"Instructions destination: {destination}\nReview record: {record_path}", flush=True)
+    try:
+        response = subprocess.run(["opencode", "--standalone", "--prompt", prompt],
+                                  cwd=work, env=environment, check=False)
+    except KeyboardInterrupt:
+        print("Review interrupted; confirmed instruction edits and review decisions remain saved.", file=sys.stderr)
+        return 130
+    validate_record(json.loads(record_path.read_text()))
+    if destination.is_file():
+        print(f"Instructions in the documentation checkout: {relative_destination}")
+    else:
+        print("No instructions file was created; there may be no confirmed guidance to add.")
+    return response.returncode
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -742,6 +900,11 @@ def main(argv=None):
     upload_parser.add_argument("tickets_dir", metavar="TICKETS_DIR", help="Folder containing tickets.json and ticket Markdown bodies")
     upload_parser.add_argument("--repo", required=True)
     upload_parser.set_defaults(function=upload)
+    review_parser = commands.add_parser("review-findings", description="Interactively write instructions for the next run")
+    review_parser.add_argument("results_dir", metavar="RESULTS_DIR", help="Existing run directory relative to the project")
+    review_parser.add_argument("--instructions", required=True, help="Local Markdown instructions destination relative to the project")
+    review_parser.add_argument("--model", help="Optional provider/model override for the interactive review")
+    review_parser.set_defaults(function=review_findings)
     commands.add_parser("self-check").set_defaults(function=lambda _: self_check())
     commands.add_parser("version").set_defaults(function=lambda _: print(VERSION) or 0)
     args = parser.parse_args(argv)
@@ -758,6 +921,8 @@ def main(argv=None):
 
 def self_check():
     json.loads((ASSETS / "opencode.json").read_text())
+    json.loads((ASSETS / "review-opencode.json").read_text())
+    read_review_agent()
     with tempfile.TemporaryDirectory(prefix="docstunt-check-") as temporary:
         report = Path(temporary) / "report.md"
         failure_report(report, "Offline contract probe")

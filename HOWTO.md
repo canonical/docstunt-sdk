@@ -103,7 +103,7 @@ under `$DOCS_DIR/.docstunt-results/remote`.
 The definition adds a `documentation` mount plug to the DocStunt SDK
 for this Workshop only.
 
-Both actions use `/home/workshop/documentation` as their working directory.
+All three actions use `/home/workshop/documentation` as their working directory.
 This places mounted non-hidden files within reach of strict snaps
 with the `home` interface connected, subject to file ownership and permissions.
 The `home` interface does not generally grant access to hidden paths
@@ -140,6 +140,51 @@ substituting its actual output path:
 ```bash
 tail -f .docstunt-results/example/transcript.log
 ```
+
+## Review findings and write instructions
+
+After a test, use `review-findings` to open an interactive OpenCode session.
+It helps you review each finding and write instructions for the next run:
+
+```bash
+workshop run --interactive --env OPENROUTER_API_KEY -- review-findings \
+  .docstunt-results/example \
+  --instructions docs/tutorials/example/instructions.md
+```
+
+The reviewer uses the SDK's `config/agents/docstunt-review.md` agent definition
+to propose specific, portable guidance
+and waits for your agreement before editing the file.
+Real tutorial defects need no exemption.
+Acceptable variations or predeclared automation adaptations may need guidance;
+uncertain findings can be deferred.
+It does not rerun the tutorial, repair the environment, or publish issues.
+An optional `--model provider/model` selects the review model.
+Omit the API-key forwarding if OpenCode authentication is already configured.
+
+The instructions destination must be a local path relative to the documentation
+checkout, outside the run's results directory.
+Existing instructions are updated incrementally, not replaced wholesale.
+In standalone mode, the file is written into the mounted checkout,
+so you can inspect its diff and commit it on the host.
+If the session ends early, confirmed edits remain saved.
+The run's `review.json` records decisions;
+repeat the same command to continue from those decisions in a new session.
+Original reports, findings, tickets, and result metadata are not changed.
+
+Run the tutorial again with the resulting instructions and a new results directory:
+
+```bash
+workshop run --env OPENROUTER_API_KEY -- test-tutorial docs/tutorials/example.md \
+  --instructions docs/tutorials/example/instructions.md \
+  --results-dir .docstunt-results/next-run
+```
+
+Review requires an interactive terminal and is not a CI action.
+OpenCode permissions restrict the reviewer to reading the named evidence,
+asking questions, and editing the instructions file and review record.
+Edits to the instructions file require approval in OpenCode.
+These are tool permissions, not an operating-system sandbox.
 
 ## Review and upload tickets
 
@@ -190,7 +235,7 @@ Supply CI credentials explicitly,
 or deliberately provision existing OpenCode authentication in the Workshop.
 
 Both usage patterns below assume a documentation checkout
-with the two forwarding actions and required SDKs
+with the testing/upload forwarding actions and required SDKs
 from [`examples/workshop.yaml`](examples/workshop.yaml).
 Workshop 0.9.10 or later is required for reliable action exit-code propagation.
 

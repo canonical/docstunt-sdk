@@ -30,6 +30,7 @@ class StandaloneTests(unittest.TestCase):
         self.docs = self.root / "documentation checkout"
         self.project.rename(self.docs)
         for name, command in (("test-tutorial", "run"),
+                              ("review-findings", "review-findings"),
                               ("upload-ticket", "upload-ticket")):
             script = self.bin / name
             script.write_text(
@@ -85,8 +86,17 @@ class StandaloneTests(unittest.TestCase):
         self.assertIn('name: docstunt\n    channel: "latest/edge"\n    plugs:', definition)
         self.assertIn(f"documentation:\n        interface: mount\n        workshop-target: {MOUNT_TARGET}", definition)
         self.assertNotIn("try-docstunt", definition)
-        self.assertEqual(definition.count(f"    cd {MOUNT_TARGET}"), 2)
+        self.assertEqual(definition.count(f"    cd {MOUNT_TARGET}"), 3)
         self.assertIn(f"DOCSTUNT_PROJECT_DIR={MOUNT_TARGET}", action_script("test-tutorial"))
+        self.assertIn(f"DOCSTUNT_PROJECT_DIR={MOUNT_TARGET}", action_script("review-findings"))
+
+    def test_review_uses_mounted_run_and_requires_an_interactive_terminal(self):
+        response = self.invoke("test-tutorial", "tutorial.md", "--results-dir", "results", STUB_KIND="warn")
+        self.assertEqual(response.returncode, 0, response.stderr)
+        response = self.invoke("review-findings", "results", "--instructions", "next-run.md")
+        self.assertEqual(response.returncode, 2)
+        self.assertIn("requires an interactive terminal", response.stderr)
+        self.assertFalse((self.docs / "next-run.md").exists())
 
 
 if __name__ == "__main__":

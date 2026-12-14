@@ -9,6 +9,7 @@ import test_runner
 
 
 DEFINITION = Path(__file__).resolve().parents[1] / "examples/standalone/workshop.yaml"
+MOUNT_TARGET = "/home/workshop/documentation"
 
 
 def action_script(name):
@@ -42,7 +43,7 @@ class StandaloneTests(unittest.TestCase):
 
     def invoke(self, action, *args, **environment):
         # Substitute a local directory for the mount target; no LXD mount is made.
-        script = action_script(action).replace("/documentation", '"$DOCUMENTATION_DIR"')
+        script = action_script(action).replace(MOUNT_TARGET, '"$DOCUMENTATION_DIR"')
         return subprocess.run(
             ["bash", "-eo", "pipefail", "-c", script, action, *args],
             cwd=self.definition_project,
@@ -82,10 +83,10 @@ class StandaloneTests(unittest.TestCase):
     def test_definition_uses_published_sdk_and_grafts_mount(self):
         definition = DEFINITION.read_text()
         self.assertIn('name: docstunt\n    channel: "latest/edge"\n    plugs:', definition)
-        self.assertIn("documentation:\n        interface: mount\n        workshop-target: /documentation", definition)
+        self.assertIn(f"documentation:\n        interface: mount\n        workshop-target: {MOUNT_TARGET}", definition)
         self.assertNotIn("try-docstunt", definition)
-        self.assertEqual(definition.count("    cd /documentation"), 2)
-        self.assertIn("DOCSTUNT_PROJECT_DIR=/documentation", action_script("test-tutorial"))
+        self.assertEqual(definition.count(f"    cd {MOUNT_TARGET}"), 2)
+        self.assertIn(f"DOCSTUNT_PROJECT_DIR={MOUNT_TARGET}", action_script("test-tutorial"))
 
 
 if __name__ == "__main__":

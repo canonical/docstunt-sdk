@@ -1,4 +1,4 @@
-# Launch here, then remount your documentation checkout at /documentation.
+# Launch here, then remount your checkout at /home/workshop/documentation.
 name: docstunt-standalone
 base: ubuntu@26.04
 sdks:
@@ -9,13 +9,13 @@ sdks:
     plugs:
       documentation:
         interface: mount
-        workshop-target: /documentation
+        workshop-target: /home/workshop/documentation
   - name: gh-cli
     channel: "latest/stable"
 actions:
   test-tutorial: |
-    cd /documentation || exit 2
-    DOCSTUNT_PROJECT_DIR=/documentation test-tutorial "$@"
+    cd /home/workshop/documentation || exit 2
+    DOCSTUNT_PROJECT_DIR=/home/workshop/documentation test-tutorial "$@"
   upload-ticket: |
-    cd /documentation || exit 2
+    cd /home/workshop/documentation || exit 2
     upload-ticket "$@"

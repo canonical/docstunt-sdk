@@ -67,11 +67,12 @@ to raw Markdown, not rendered GitHub file pages or HTML documentation pages.
 To try DocStunt without adding a Workshop definition to your documentation,
 use [`examples/standalone/workshop.yaml`](examples/standalone/workshop.yaml).
 
-The standalone actions use `/documentation`,
+The standalone actions use `/home/workshop/documentation`,
 which is backed by `$DOCS_DIR` after remounting.
-The example below downloads a tutorial from a raw Markdown URL
+The example below tests `$DOCS_DIR/docs/tutorials/example.md`
 and saves results under `$DOCS_DIR/.docstunt-results/example`.
-Local input paths are relative to that mounted checkout instead.
+Local input paths are relative to the mounted checkout,
+not the directory containing the standalone definition.
 
 ```bash
 DOCS_DIR=$(realpath /path/to/documentation)
@@ -83,15 +84,30 @@ workshop remount docstunt-standalone/docstunt:documentation "$DOCS_DIR"
 workshop start
 
 workshop run --env OPENROUTER_API_KEY -- test-tutorial \
-  https://raw.githubusercontent.com/OWNER/REPO/main/docs/tutorial.md \
+  docs/tutorials/example.md \
   --results-dir .docstunt-results/example \
   --model openrouter/moonshotai/kimi-k3 --timeout 60m
 ```
 
+Alternatively, test a raw Markdown URL in the same Workshop:
+
+```bash
+workshop run --env OPENROUTER_API_KEY -- test-tutorial \
+  https://raw.githubusercontent.com/OWNER/REPO/main/docs/tutorial.md \
+  --results-dir .docstunt-results/remote
+```
+
+The URL is downloaded; results still go to the mounted checkout,
+under `$DOCS_DIR/.docstunt-results/remote`.
+
 The definition adds a `documentation` mount plug to the DocStunt SDK
 for this Workshop only.
 
-Both actions use `/documentation` as their working directory.
+Both actions use `/home/workshop/documentation` as their working directory.
+This places mounted non-hidden files within reach of strict snaps
+with the `home` interface connected, subject to file ownership and permissions.
+The `home` interface does not generally grant access to hidden paths
+such as `.docstunt-results/`.
 Use the ticket commands below from the standalone directory as well.
 Follow the gh-cli authentication guide before publishing.
 

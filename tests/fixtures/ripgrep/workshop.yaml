@@ -9,5 +9,5 @@ actions:
   test-ripgrep: |
     test-tutorial \
       tutorial.md \
-      --skill SKILL.md "$@"
+      --instructions instructions.md "$@"
   generate-ticket: generate-ticket "$@"

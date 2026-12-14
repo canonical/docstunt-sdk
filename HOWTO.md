@@ -17,7 +17,7 @@ those are not redefined by this SDK.
 
 Copy/adapt [`examples/workshop.yaml`](examples/workshop.yaml)
 as that repository's `workshop.yaml`.
-Tutorial and skill paths are relative to that repository,
+Tutorial and supplemental instructions paths are relative to that repository,
 not to the location of this SDK’s source:
 
 For OpenRouter, securely set `OPENROUTER_API_KEY` in your host environment
@@ -38,11 +38,14 @@ Omit `--env OPENROUTER_API_KEY` if suitable OpenCode authentication
 is already configured inside Workshop.
 For paid models, use a provider-side spending-limited key.
 
-No skill file is needed for a first run.
+No supplemental instructions file is needed for a first run.
 DocStunt uses its general tester instructions by default.
-Add `--skill docs/tutorials/example/SKILL.md` for tutorial-specific guidance;
+Add `--instructions docs/tutorials/example/instructions.md`
+for tutorial-specific guidance;
 when provided, the file must exist inside the documentation checkout.
-DocStunt does not automatically discover or generate a skill.
+DocStunt does not automatically discover or generate supplemental instructions.
+The file is ordinary Markdown; no particular filename or metadata is required.
+OpenCode loads it alongside DocStunt's built-in `DocStunt.md` instructions.
 
 Inspect `report.md`, `transcript.log`, `environment.txt`, and `result.json`.
 The transcript can contain tutorial output
@@ -60,7 +63,7 @@ Pass that path to `generate-ticket` and `upload-ticket` using `--results-dir`.
 To try DocStunt without adding a Workshop definition to your documentation,
 use [`examples/standalone/workshop.yaml`](examples/standalone/workshop.yaml).
 
-The standalone actions read tutorials and skills from `/documentation`,
+The standalone actions read tutorials and instructions from `/documentation`,
 which is backed by `$DOCS_DIR` after remounting.
 The paths in the command below are relative to that mounted checkout:
 `docs/tutorials/example.md` means `$DOCS_DIR/docs/tutorials/example.md`.
@@ -203,7 +206,7 @@ jobs:
 ```
 
 Configure `OPENROUTER_API_KEY` as a repository secret before running the workflow.
-The optional `skill-path` input supplies tutorial-specific guidance.
+The optional `instructions-path` input supplies tutorial-specific guidance.
 Leave it unset for a first run with only DocStunt's general instructions.
 
 With multiple Workshops,

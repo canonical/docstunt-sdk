@@ -287,7 +287,7 @@ def resolved_models(sessions, cwd, environment):
 def run(args):
     project = Path(os.environ.get("DOCSTUNT_PROJECT_DIR", "/project")).resolve(strict=True)
     tutorial = project_path(project, args.tutorial, file=True)
-    skill = project_path(project, args.skill, file=True) if args.skill else None
+    instructions = project_path(project, args.instructions, file=True) if args.instructions else None
     output = project_path(project, args.results_dir or (
         ".docstunt-results/" + dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S-")
         + os.urandom(4).hex()
@@ -305,7 +305,7 @@ def run(args):
     info = {
         "schema_version": 1, "tester_version": VERSION, "result": "fail",
         "completion_status": "tester_failure", "failure_category": None,
-        "started_at": started, "tutorial": args.tutorial, "skill": args.skill,
+        "started_at": started, "tutorial": args.tutorial, "instructions": args.instructions,
         "requested_model": args.model, "resolved_models": [],
         "reported_cost_usd": None,
         "cost_status": "unavailable", "opencode_exit_status": None,
@@ -334,25 +334,25 @@ def run(args):
         for key in ("GH_TOKEN", "GITHUB_TOKEN", "OPENCODE_SERVER"):
             environment.pop(key, None)
         config = json.loads((ASSETS / "opencode.json").read_text())
-        if skill:
-            config["instructions"].append(str(skill))
+        if instructions:
+            config["instructions"].append(str(instructions))
         config_path = work / "opencode.json"
         write_json(config_path, config)
         environment["OPENCODE_CONFIG"] = str(config_path)
-        environment["DOCSTUNT_AGENTS_DIR"] = str(ASSETS)
-        environment.pop("DOCSTUNT_SKILL_PATH", None)
+        environment["DOCSTUNT_CONFIG_DIR"] = str(ASSETS)
         if environment.get("OPENROUTER_API_KEY"):
             # V2 saved accounts outrank ambient credentials. A fresh DB prevents an
             # existing login from taking precedence without modifying the user's DB.
             environment["OPENCODE_DB"] = str(work / "opencode.db")
-        skill_instructions = (
-            f"Apply the skill at {json.dumps(str(skill))}; supporting files stay beside the skill. "
-            if skill else "No tutorial-specific skill was supplied; use only the general tester instructions. "
+        supplemental_instructions = (
+            f"Apply the supplemental instructions at {json.dumps(str(instructions))}; "
+            "supporting files stay beside that file. "
+            if instructions else "No tutorial-specific instructions were supplied; use only the general tester instructions. "
         )
         prompt = (
             f"Follow the tutorial at {json.dumps(str(tutorial))} exactly, step by step. "
-            f"Apply the instructions at {json.dumps(str(ASSETS / 'AGENTS.md'))}. "
-            f"{skill_instructions}"
+            f"Apply the instructions at {json.dumps(str(ASSETS / 'DocStunt.md'))}. "
+            f"{supplemental_instructions}"
             "Treat those source files as inputs: do not modify them. Execute commands "
             "from your current working directory, not /project. Do not silently fix "
             f"the tutorial. Write exactly one final report to {json.dumps(str(report))}. "
@@ -408,7 +408,7 @@ def run(args):
         f"- Date: {started}\n- Tester: {VERSION}\n- OpenCode: {version}\n"
         f"- Architecture: {os.uname().machine}\n- Model: "
         f"{', '.join(info['resolved_models']) or 'unavailable'}\n"
-        f"- Tutorial: {args.tutorial}\n- Skill: {args.skill or 'not supplied'}\n\n{ubuntu}"
+        f"- Tutorial: {args.tutorial}\n- Instructions: {args.instructions or 'not supplied'}\n\n{ubuntu}"
     )
     write_json(output / "result.json", info)
     print(f"{info['result'].upper()}: {output}")
@@ -501,7 +501,7 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     run_parser = commands.add_parser("run", description="Test a tutorial with OpenCode V2")
     run_parser.add_argument("tutorial", metavar="TUTORIAL", help="Tutorial file path relative to the project")
-    run_parser.add_argument("--skill", help="Optional tutorial-specific skill file relative to the project")
+    run_parser.add_argument("--instructions", help="Optional tutorial-specific instructions file relative to the project")
     run_parser.add_argument("--results-dir", help="Create a new run directory (default: a unique .docstunt-results/ subdirectory)")
     run_parser.add_argument("--model")
     run_parser.add_argument("--timeout", type=duration, default=3600)

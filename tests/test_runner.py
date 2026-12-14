@@ -26,7 +26,7 @@ if args == ['--version']:
 if 'api' in args:
     print(json.dumps({'data': [{'type': 'assistant', 'model': {'providerID': 'opencode', 'id': 'big-pickle'}}], 'cursor': {}}))
     sys.exit(0)
-pathlib.Path(os.environ['STUB_CALL']).write_text(json.dumps({'args': args, 'cwd': os.getcwd(), 'gh': os.getenv('GH_TOKEN'), 'db': os.getenv('OPENCODE_DB'), 'config': os.getenv('OPENCODE_CONFIG'), 'instructions': os.getenv('DOCSTUNT_AGENTS_DIR')}))
+pathlib.Path(os.environ['STUB_CALL']).write_text(json.dumps({'args': args, 'cwd': os.getcwd(), 'gh': os.getenv('GH_TOKEN'), 'db': os.getenv('OPENCODE_DB'), 'config': os.getenv('OPENCODE_CONFIG'), 'instructions': os.getenv('DOCSTUNT_CONFIG_DIR')}))
 kind = os.getenv('STUB_KIND', 'pass')
 print(json.dumps({'type': 'step_start', 'sessionID': 'ses_stub', 'part': {}}), flush=True)
 if kind == 'live':
@@ -74,7 +74,7 @@ class RunnerTests(unittest.TestCase):
         self.project = self.root / "project"
         self.project.mkdir()
         (self.project / "tutorial.md").write_text("# Tutorial\n")
-        (self.project / "SKILL.md").write_text("# Skill\n")
+        (self.project / "instructions.md").write_text("# Tutorial instructions\n")
         self.bin = self.root / "bin"
         self.bin.mkdir()
         for name, text in (("opencode", OPENCODE), ("gh", GH)):
@@ -99,7 +99,7 @@ class RunnerTests(unittest.TestCase):
         )
 
     def run_test(self, *args, **environment):
-        response = self.invoke("run", "tutorial.md", "--skill", "SKILL.md",
+        response = self.invoke("run", "tutorial.md", "--instructions", "instructions.md",
                                "--results-dir", "results", *args, **environment)
         path = self.project / "results/result.json"
         self.info = json.loads(path.read_text()) if path.exists() else None
@@ -118,8 +118,9 @@ class RunnerTests(unittest.TestCase):
         self.assertIsNone(call["gh"])
         self.assertEqual(call["config"], str(Path(call["cwd"]) / "opencode.json"))
         config = json.loads(Path(call["config"]).read_text())
-        self.assertEqual(config["instructions"], ["{env:DOCSTUNT_AGENTS_DIR}/AGENTS.md",
-                                                str(self.project / "SKILL.md")])
+        self.assertEqual(config["instructions"], ["{env:DOCSTUNT_CONFIG_DIR}/DocStunt.md",
+                                                str(self.project / "instructions.md")])
+        self.assertEqual(self.info["instructions"], "instructions.md")
         self.assertEqual(call["instructions"], str(tester.ASSETS))
         self.assertTrue(call["db"].startswith(call["cwd"]))
         self.assertFalse(Path(call["cwd"]).is_relative_to(self.project))
@@ -133,23 +134,22 @@ class RunnerTests(unittest.TestCase):
         args = json.loads((self.root / "called.json").read_text())["args"]
         self.assertEqual(args[args.index("--model") + 1], "opencode/big-pickle")
 
-    def test_run_without_skill_uses_only_general_instructions(self):
-        response = self.invoke("run", "tutorial.md", "--results-dir", "results",
-                               DOCSTUNT_SKILL_PATH="/must/not/be/loaded")
+    def test_run_without_supplemental_instructions_uses_only_general_instructions(self):
+        response = self.invoke("run", "tutorial.md", "--results-dir", "results")
         self.assertEqual(response.returncode, 0, response.stderr)
         info = json.loads((self.project / "results/result.json").read_text())
-        self.assertIsNone(info["skill"])
+        self.assertIsNone(info["instructions"])
         call = json.loads((self.root / "called.json").read_text())
         config = json.loads(Path(call["config"]).read_text())
-        self.assertEqual(config["instructions"], ["{env:DOCSTUNT_AGENTS_DIR}/AGENTS.md"])
-        self.assertIn("No tutorial-specific skill was supplied", call["args"][-1])
-        self.assertNotIn(str(self.project / "SKILL.md"), call["args"][-1])
-        self.assertIn("Skill: not supplied", (self.project / "results/environment.txt").read_text())
+        self.assertEqual(config["instructions"], ["{env:DOCSTUNT_CONFIG_DIR}/DocStunt.md"])
+        self.assertIn("No tutorial-specific instructions were supplied", call["args"][-1])
+        self.assertNotIn(str(self.project / "instructions.md"), call["args"][-1])
+        self.assertIn("Instructions: not supplied", (self.project / "results/environment.txt").read_text())
 
-    def test_explicit_skill_must_exist_and_stay_inside_project(self):
-        for skill in ("missing.md", "../SKILL.md", str(self.project / "SKILL.md")):
-            with self.subTest(skill=skill):
-                response = self.invoke("run", "tutorial.md", "--skill", skill)
+    def test_explicit_instructions_must_exist_and_stay_inside_project(self):
+        for instructions in ("missing.md", "../instructions.md", str(self.project / "instructions.md")):
+            with self.subTest(instructions=instructions):
+                response = self.invoke("run", "tutorial.md", "--instructions", instructions)
                 self.assertEqual(response.returncode, 2, response.stderr)
         self.assertFalse((self.root / "called.json").exists())
 
@@ -162,12 +162,13 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("TUTORIAL", response.stdout)
         self.assertNotIn("--tutorial", response.stdout)
         self.assertIn("--results-dir", response.stdout)
+        self.assertIn("--instructions", response.stdout)
 
     def test_tutorial_positional_accepts_spaces_and_options_before_or_after(self):
         (self.project / "tutorial with spaces.md").write_text("# Tutorial\n")
         for index, arguments in enumerate((
-            ("tutorial with spaces.md", "--skill", "SKILL.md"),
-            ("--skill", "SKILL.md", "tutorial with spaces.md"),
+            ("tutorial with spaces.md", "--instructions", "instructions.md"),
+            ("--instructions", "instructions.md", "tutorial with spaces.md"),
         )):
             with self.subTest(arguments=arguments):
                 response = self.invoke("run", *arguments, "--results-dir", f"positional-{index}")
@@ -176,7 +177,7 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(info["tutorial"], "tutorial with spaces.md")
 
     def test_tutorial_positional_is_required(self):
-        response = self.invoke("run", "--skill", "SKILL.md")
+        response = self.invoke("run", "--instructions", "instructions.md")
         self.assertEqual(response.returncode, 2)
         self.assertIn("TUTORIAL", response.stderr)
         self.assertFalse((self.root / "called.json").exists())
@@ -185,7 +186,7 @@ class RunnerTests(unittest.TestCase):
         for verbose in (False, True):
             with self.subTest(verbose=verbose):
                 response = self.invoke(
-                    "run", "tutorial.md", "--skill", "SKILL.md",
+                    "run", "tutorial.md", "--instructions", "instructions.md",
                     "--results-dir", f"verbose-{verbose}", *(["--verbose"] if verbose else []),
                 )
                 self.assertEqual(response.returncode, 0, response.stderr)
@@ -206,7 +207,7 @@ class RunnerTests(unittest.TestCase):
         gate = self.root / "release-agent"
         process = subprocess.Popen(
             [sys.executable, str(SHARED / "docstunt.py"), "run", "tutorial.md",
-             "--skill", "SKILL.md", "--results-dir", "live", "--verbose"],
+             "--instructions", "instructions.md", "--results-dir", "live", "--verbose"],
             env={**self.environment, "STUB_KIND": "live", "STUB_GATE": str(gate)},
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
@@ -272,7 +273,7 @@ class RunnerTests(unittest.TestCase):
         for kind, code, result in (("warn", 0, "warn"), ("fail", 1, "fail"),
                                    ("findings", 0, "warn"), ("suggestions", 0, "warn")):
             with self.subTest(kind=kind):
-                response = self.invoke("run", "tutorial.md", "--skill", "SKILL.md",
+                response = self.invoke("run", "tutorial.md", "--instructions", "instructions.md",
                                        "--results-dir", kind, STUB_KIND=kind)
                 self.assertEqual(response.returncode, code, response.stderr)
                 directory = self.project / kind
@@ -286,7 +287,7 @@ class RunnerTests(unittest.TestCase):
                               ("error", "agent_error"), ("error-zero", "agent_error"),
                               ("timeout", "timeout")):
             with self.subTest(kind=kind):
-                response = self.invoke("run", "tutorial.md", "--skill", "SKILL.md",
+                response = self.invoke("run", "tutorial.md", "--instructions", "instructions.md",
                                        "--results-dir", kind, "--timeout", "0.5s", STUB_KIND=kind)
                 self.assertEqual(response.returncode, 2, response.stderr)
                 directory = self.project / kind
@@ -310,16 +311,16 @@ class RunnerTests(unittest.TestCase):
     def test_invalid_timeout(self):
         for value in ("0s", "-1s", "60", "nan"):
             with self.subTest(value=value):
-                response = self.invoke("run", "tutorial.md", "--skill", "SKILL.md", "--timeout", value)
+                response = self.invoke("run", "tutorial.md", "--instructions", "instructions.md", "--timeout", value)
                 self.assertEqual(response.returncode, 2)
         self.assertFalse((self.root / "called.json").exists())
 
     def test_path_escape_and_missing_input(self):
         (self.project / "outside").symlink_to(self.root, target_is_directory=True)
         for path in ("../secret", str(self.project / "tutorial.md"), "outside/secret", "missing.md"):
-            response = self.invoke("run", path, "--skill", "SKILL.md")
+            response = self.invoke("run", path, "--instructions", "instructions.md")
             self.assertEqual(response.returncode, 2, response.stderr)
-        response = self.invoke("run", "tutorial.md", "--skill", "SKILL.md", "--results-dir", "../output")
+        response = self.invoke("run", "tutorial.md", "--instructions", "instructions.md", "--results-dir", "../output")
         self.assertEqual(response.returncode, 2)
         self.assertFalse((self.root / "called.json").exists())
 
@@ -352,7 +353,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_same_relative_results_dir_throughout_pipeline(self):
         steps = (
-            ("run", "tutorial.md", "--skill", "SKILL.md", "--results-dir", "bundle"),
+            ("run", "tutorial.md", "--instructions", "instructions.md", "--results-dir", "bundle"),
             ("generate-ticket", "--results-dir", "bundle"),
             ("upload-ticket", "--results-dir", "bundle", "--repo", "example/docs"),
         )
@@ -370,7 +371,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_testing_selects_unique_results_dir_by_default(self):
         for _ in range(2):
-            response = self.invoke("run", "tutorial.md", "--skill", "SKILL.md")
+            response = self.invoke("run", "tutorial.md", "--instructions", "instructions.md")
             self.assertEqual(response.returncode, 0, response.stderr)
         results = list((self.project / ".docstunt-results").glob("*/result.json"))
         self.assertEqual(len(results), 2)
@@ -402,7 +403,7 @@ class RunnerTests(unittest.TestCase):
         for kind, expected in (("warn", "no_failure"), ("fail", "tutorial_failure"), ("error", "agent_error")):
             with self.subTest(kind=kind):
                 directory = self.project / kind
-                self.invoke("run", "tutorial.md", "--skill", "SKILL.md",
+                self.invoke("run", "tutorial.md", "--instructions", "instructions.md",
                             "--results-dir", kind, STUB_KIND=kind)
                 path = directory / "result.json"
                 info = json.loads(path.read_text())

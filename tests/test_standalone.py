@@ -53,7 +53,7 @@ class StandaloneTests(unittest.TestCase):
 
     def test_testing_generation_and_upload_share_documentation_directory(self):
         response = self.invoke("test-tutorial", "tutorial.md",
-                               "--skill", "SKILL.md", "--results-dir", "results",
+                               "--instructions", "instructions.md", "--results-dir", "results",
                                STUB_KIND="warn")
         self.assertEqual(response.returncode, 0, response.stderr)
         results = self.docs / "results"
@@ -77,7 +77,7 @@ class StandaloneTests(unittest.TestCase):
                                   ("tutorial.md", "../escaped-results")):
             with self.subTest(tutorial=tutorial, results=results):
                 response = self.invoke("test-tutorial", tutorial,
-                                       "--skill", "SKILL.md", "--results-dir", results)
+                                       "--instructions", "instructions.md", "--results-dir", results)
                 self.assertEqual(response.returncode, 2, response.stderr)
         self.assertFalse((self.root / "called.json").exists())
         self.assertFalse((self.root / "escaped-results").exists())

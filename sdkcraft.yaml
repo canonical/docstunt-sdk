@@ -25,6 +25,6 @@ parts:
         install -Dm755 "$CRAFT_PART_SRC/scripts/$command" "$CRAFT_PART_INSTALL/bin/$command"
       done
       install -Dm644 "$CRAFT_PART_SRC/scripts/docstunt.py" "$CRAFT_PART_INSTALL/bin/docstunt.py"
-      for asset in AGENTS.md opencode.json; do
+      for asset in DocStunt.md opencode.json; do
         install -Dm644 "$CRAFT_PART_SRC/config/$asset" "$CRAFT_PART_INSTALL/config/$asset"
       done

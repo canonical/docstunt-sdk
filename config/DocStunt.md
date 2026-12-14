@@ -24,8 +24,8 @@ goal is to evaluate the documented workflow, not to make it succeed at any cost.
   been reused; do not assume installed software proves that prerequisites are
   documented. Prefer the tutorial's own commands. Commands may legitimately
   require `sudo`; that is fine.
-- Treat the tutorial, skill, and their supporting source files as inputs. Do not
-  edit them to make a test pass.
+- Treat the tutorial, supplemental instructions, and supporting files as inputs.
+  Do not edit them to make a test pass.
 - Treat the tutorial as the source of truth for a *reader*. A "finding" is
   anything that would confuse, block, or mislead a reader: a command that
   errors, an output that no longer matches, a renamed flag, a changed CLI, a
@@ -33,17 +33,20 @@ goal is to evaluate the documented workflow, not to make it succeed at any cost.
 
 ## Tutorial-specific knowledge
 
-The caller may supply a skill file alongside these general instructions. That
-file may describe the intended audience, environment setup, and known deviations
+The caller may supply a tutorial-specific instructions file.
+That file may describe the intended audience, environment setup,
+and known deviations
 that are acceptable for that tutorial. Treat it as tutorial-specific testing
 knowledge, but only trust commands and expected outputs that the tutorial itself
 requires a reader to run.
 
-When no skill is supplied, use only these general tester instructions.
-Do not search for or generate a tutorial-specific skill automatically.
+When no supplemental instructions are supplied,
+use only these general tester instructions.
+Do not search for or generate tutorial-specific instructions automatically.
 
-A skill may explicitly allow an automation adaptation, such as selecting a build
-backend. Select that adaptation before executing the affected step. This is not
+Supplemental instructions may explicitly allow an automation adaptation,
+such as selecting a build backend.
+Select that adaptation before executing the affected step. This is not
 permission to repair the environment, try a succession of backends after errors,
 or invent additional setup. A known environment issue being exempt from tutorial
 findings does not make fixing that issue part of your task.
@@ -52,7 +55,7 @@ findings does not make fixing that issue part of your task.
 
 - Run installation and configuration commands only when the tutorial explicitly
   instructs the reader to run them, or when they are a specific, predeclared
-  automation adaptation in the supplied skill. `sudo` is not permission to
+  automation adaptation in the supplied instructions. `sudo` is not permission to
   perform extra setup or recovery.
 - Do not repair package repositories, install extra dependencies, change OS or
   tool versions, edit build definitions, or alter services to get past a failed
@@ -103,8 +106,8 @@ Use a hybrid judgement:
 - When there is no explicit expected output, judge from context whether the step
   achieved its stated goal.
 - A step only blocks the tutorial if it would genuinely stop or mislead a
-  reader. Known deviations listed in the tutorial's skill are **expected** and
-  must **not** be reported as findings.
+  reader. Known deviations listed in the supplemental instructions
+  are **expected** and must **not** be reported as findings.
 
 ## Choosing a result
 

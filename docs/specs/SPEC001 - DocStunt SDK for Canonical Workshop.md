@@ -10,7 +10,7 @@
 
 Provide a reusable Canonical Workshop SDK for AI-driven documentation tutorial
 testing, implemented in the [DocStunt SDK repository](https://github.com/canonical/docstunt-sdk).
-Documentation repositories supply their tutorials, optional tutorial-specific skills,
+Documentation repositories supply their tutorials, optional supplemental instructions,
 and Workshop definitions.
 The SDK supplies the shared testing behaviour, execution tooling,
 report validation, and separate scripts for generating and publishing GitHub
@@ -63,7 +63,7 @@ The initial implementation provides:
 - Automated SDK and runner tests.
 - Repository CI for source checks, SDK build/Spread testing, and gated staging
   uploads to `latest/edge` using Canonical's reusable SDK workflows.
-- A minimal ripgrep tutorial fixture, its testing skill, and a Workshop
+- A minimal ripgrep tutorial fixture, its testing instructions, and a Workshop
   definition for real end-to-end testing.
 
 The following are outside the initial scope:
@@ -82,7 +82,7 @@ engine.
 
 | Component | Responsibility |
 |---|---|
-| Documentation repository | Tutorials, tutorial-specific skills and supporting files, Workshop definition, tutorial selection, environment prerequisites. |
+| Documentation repository | Tutorials, supplemental instructions and supporting files, Workshop definition, tutorial selection, environment prerequisites. |
 | `opencode` SDK | OpenCode executable and its persistent configuration/data interfaces. |
 | DocStunt SDK | Shared instructions, runner configuration, execution, validation, artifacts, ticket generation and upload scripts. |
 | Optional `gh-cli` SDK | GitHub CLI executable for issue publication inside Workshop. |
@@ -105,13 +105,13 @@ Tests run **directly inside Workshop**. The runner must not create another
 container or VM as its own test environment.
 
 - The existing documentation checkout is available at `/project`.
-- Tutorials and skills are read directly from that checkout.
+- Tutorials and supplemental instructions are read directly from that checkout.
 - No duplicated documentation checkout is required or recommended.
 - Tutorial commands run in a new, empty, workshop-local working directory outside
   `/project`.
 - Persistent reports are written to a designated directory under `/project`.
 
-The agent must treat documentation and skill files as inputs, not edit them to
+The agent must treat documentation and instructions files as inputs, not edit them to
 make a tutorial pass. This is a behavioural instruction, not a read-only mount
 guarantee: `/project` remains a shared, writable directory.
 
@@ -174,7 +174,7 @@ and upload remain separate scripts.
 | Input | Requirement |
 |---|---|
 | `TUTORIAL` | Required positional tutorial file path relative to `/project`. |
-| `--skill` | Optional `SKILL.md` path relative to `/project`; omitted runs use only the general tester instructions, with no automatic skill discovery or generation. |
+| `--instructions` | Optional supplemental Markdown instructions path relative to `/project`; omitted runs use only `DocStunt.md`, with no automatic discovery or generation of supplemental instructions. |
 | `--results-dir` | Optional results directory relative to `/project`; defaults to a unique run directory under `.docstunt-results/`. |
 | `--model` | Optional provider/model override; when omitted, let OpenCode resolve its default model. |
 | `--timeout` | Optional positive duration; defaults to `60m`. |
@@ -183,8 +183,8 @@ and upload remain separate scripts.
 The runner must:
 
 1. Validate paths and options before invoking OpenCode.
-2. Reject tutorial or skill paths resolving outside `/project`.
-3. Preserve access to files referenced by the tutorial skill.
+2. Reject tutorial or instructions paths resolving outside `/project`.
+3. Preserve access to files referenced by the supplemental instructions.
 4. Create a unique working directory and avoid overwriting previous outputs.
 5. Apply the packaged testing configuration and instructions.
 6. Start a new, noninteractive agent session.
@@ -273,12 +273,12 @@ credentials.
 
 ## 7. Testing behaviour
 
-Preserve the behaviour defined in `config/AGENTS.md`:
+Preserve the behaviour defined in `config/DocStunt.md`:
 
 - Execute tutorial steps in order, as written.
 - Do not silently fix, skip, or reorder broken instructions.
 - Record anything that would block or mislead a reader.
-- Respect acceptable deviations documented in the tutorial-specific skill.
+- Respect acceptable deviations documented in the supplemental instructions.
 - Compare meaningful expected output, allowing incidental variation.
 - Produce exactly one final report.
 
@@ -460,7 +460,7 @@ for the SDK source. The ripgrep fixture retains its separate test definition.
 The SDK’s `README.md` links to `HOWTO.md`. The guide covers:
 
 - Shared prerequisites, required OpenCode and DocStunt SDKs, optional
-  `gh-cli`, and tutorial/skill paths under `/project`.
+  `gh-cli`, and tutorial/instructions paths under `/project`.
 - Local testing: launch Workshop, authenticate with OpenCode, run a test,
   inspect artifacts, generate a ticket, and optionally upload it.
 - CI testing: prepare and launch Workshop, inject `OPENROUTER_API_KEY`, run
@@ -496,7 +496,7 @@ Include a small, self-contained fixture under:
 ```text
 tests/fixtures/ripgrep/
   tutorial.md
-  SKILL.md
+  instructions.md
   workshop.yaml
 ```
 
@@ -548,7 +548,7 @@ The implementation is ready for review when:
 - The ripgrep fixture completes a real end-to-end run in its Ubuntu 26.04 amd64
   workshop, with search-result equivalence checked and valid report artifacts
   produced; timing differences alone do not fail the test.
-- Tutorial and skill inputs are used directly from `/project`.
+- Tutorial and supplemental instructions are used directly from `/project`.
 - Stubbed-agent tests cover all results, normalization, malformed reports,
   execution errors, timeouts, path handling, and output preservation.
 - Credential-free health checks succeed without calling a model.
@@ -594,7 +594,7 @@ The implementation is ready for review when:
 | 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Consolidated discussion: direct Workshop execution, no duplicated documentation checkout, separate OpenCode SDK, explicit CI authentication, and separate ticket generation/publication using optional `gh-cli`. |
 | 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Added an explicit quick-start How-to guide requirement for local and CI execution, including validation of both documented paths. |
 | 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Added a ripgrep-versus-grep tutorial fixture and Workshop definition for real end-to-end testing, separate from credential-free stubbed tests, with observational performance measurements. |
-| 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Made `workshop run test-tutorial --documentation … --skill …` the primary interface, backed by an executable without a redundant `run` subcommand. |
+| 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Made `workshop run test-tutorial --documentation … --instructions …` the primary interface, backed by an executable without a redundant `run` subcommand. |
 | 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Standardized the tutorial input to reflect the supported documentation type. |
 | 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Added optional per-run `--budget-usd`, best-effort cost tracking and cancellation, budget-exhaustion classification, and provider-side spending-limit guidance. |
 | 2026-12-04 | Drafting | Guillaume Beuzeboc, GPT-6.1 Sol / opencode | Removed the redundant authentication helper; local runs use an injected API key or existing OpenCode authentication, with native login documented in the How-to guide. |

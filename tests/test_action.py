@@ -113,7 +113,7 @@ class ActionTests(unittest.TestCase):
                     "RUNNER": str(ROOT / "scripts/docstunt.py"),
                     "RESULTS_DIR": "", "WORKSHOP_NAME": "", "MODEL": "",
                     "TUTORIAL_PATH": "docs/tutorial with spaces.md",
-                    "SKILL_PATH": "docs/SKILL.md", "TEST_TIMEOUT": "60m",
+                    "INSTRUCTIONS_PATH": "docs/instructions.md", "TEST_TIMEOUT": "60m",
                     "OPENROUTER_API_KEY": "", "GH_TOKEN": "",
                     "TARGET_REPOSITORY": "example/docs", "ISSUE_LABELS": "docstunt"}
 
@@ -151,6 +151,7 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(args[:3], ["run", "--", "test-tutorial"])
         self.assertEqual(args[3], self.env["TUTORIAL_PATH"])
         self.assertNotIn("--tutorial", args)
+        self.assertEqual(args[args.index("--instructions") + 1], self.env["INSTRUCTIONS_PATH"])
         self.assertNotIn("--model", args)
         self.assertEqual(self.outputs()["result"], "pass")
         self.assertEqual(self.invoke("generate").returncode, 0)
@@ -249,12 +250,12 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(args[args.index("--model") + 1], "provider/model")
         self.assertEqual(args[args.index("--timeout") + 1], "60m")
 
-    def test_skill_input_is_optional(self):
-        self.run_test(SKILL_PATH="")
-        self.assertNotIn("--skill", self.calls()[0])
+    def test_instructions_input_is_optional(self):
+        self.run_test(INSTRUCTIONS_PATH="")
+        self.assertNotIn("--instructions", self.calls()[0])
         action = (ROOT / "action.yaml").read_text()
-        skill_input = action.split("  skill-path:\n", 1)[1].split("  workshop-name:", 1)[0]
-        self.assertIn("required: false", skill_input)
+        instructions_input = action.split("  instructions-path:\n", 1)[1].split("  workshop-name:", 1)[0]
+        self.assertIn("required: false", instructions_input)
 
     def test_multiple_invocations_require_different_results_directories(self):
         self.run_test()

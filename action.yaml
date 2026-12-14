@@ -7,8 +7,8 @@ inputs:
   tutorial-path:
     description: Tutorial path relative to the checked-out documentation repository.
     required: true
-  skill-path:
-    description: Optional SKILL.md path relative to the checked-out documentation repository.
+  instructions-path:
+    description: Optional tutorial-specific instructions file relative to the checked-out documentation repository.
     required: false
   workshop-name:
     description: Workshop to use. Required when the project has multiple Workshops.
@@ -103,7 +103,7 @@ runs:
       env:
         WORKSHOP_NAME: ${{ inputs.workshop-name }}
         TUTORIAL_PATH: ${{ inputs.tutorial-path }}
-        SKILL_PATH: ${{ inputs.skill-path }}
+        INSTRUCTIONS_PATH: ${{ inputs.instructions-path }}
         MODEL: ${{ inputs.model }}
         TEST_TIMEOUT: ${{ inputs.timeout }}
         RESULTS_DIR: ${{ inputs.results-dir }}
@@ -135,7 +135,7 @@ runs:
         if [[ -n "$WORKSHOP_NAME" ]]; then args+=("$WORKSHOP_NAME"); fi
         args+=(-- test-tutorial "$TUTORIAL_PATH"
           --results-dir "$RESULTS_DIR" --timeout "$TEST_TIMEOUT")
-        if [[ -n "$SKILL_PATH" ]]; then args+=(--skill "$SKILL_PATH"); fi
+        if [[ -n "$INSTRUCTIONS_PATH" ]]; then args+=(--instructions "$INSTRUCTIONS_PATH"); fi
         if [[ -n "$MODEL" ]]; then args+=(--model "$MODEL"); fi
         status=0
         workshop run "${args[@]}" || status=$?

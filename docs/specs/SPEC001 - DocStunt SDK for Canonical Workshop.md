@@ -10,7 +10,7 @@
 
 Provide a reusable Canonical Workshop SDK for AI-driven documentation tutorial
 testing, implemented in the [DocStunt SDK repository](https://github.com/canonical/docstunt-sdk).
-Documentation repositories supply their tutorials, tutorial-specific skills,
+Documentation repositories supply their tutorials, optional tutorial-specific skills,
 and Workshop definitions.
 The SDK supplies the shared testing behaviour, execution tooling,
 report validation, and separate scripts for generating and publishing GitHub
@@ -151,7 +151,6 @@ The primary user entry point is a Workshop action named `test-tutorial`:
 ```bash
 workshop run -- test-tutorial \
   docs/tutorials/example.md \
-  --skill docs/tutorials/example/SKILL.md \
   --results-dir .docstunt-results/example \
   --verbose
 ```
@@ -175,7 +174,7 @@ and upload remain separate scripts.
 | Input | Requirement |
 |---|---|
 | `TUTORIAL` | Required positional tutorial file path relative to `/project`. |
-| `--skill` | Required `SKILL.md` path relative to `/project`. |
+| `--skill` | Optional `SKILL.md` path relative to `/project`; omitted runs use only the general tester instructions, with no automatic skill discovery or generation. |
 | `--results-dir` | Optional results directory relative to `/project`; defaults to a unique run directory under `.docstunt-results/`. |
 | `--model` | Optional provider/model override; when omitted, let OpenCode resolve its default model. |
 | `--timeout` | Optional positive duration; defaults to `60m`. |

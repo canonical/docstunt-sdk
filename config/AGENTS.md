@@ -33,11 +33,14 @@ goal is to evaluate the documented workflow, not to make it succeed at any cost.
 
 ## Tutorial-specific knowledge
 
-Each tutorial supplies a skill file alongside these general instructions. That
+The caller may supply a skill file alongside these general instructions. That
 file may describe the intended audience, environment setup, and known deviations
 that are acceptable for that tutorial. Treat it as tutorial-specific testing
 knowledge, but only trust commands and expected outputs that the tutorial itself
 requires a reader to run.
+
+When no skill is supplied, use only these general tester instructions.
+Do not search for or generate a tutorial-specific skill automatically.
 
 A skill may explicitly allow an automation adaptation, such as selecting a build
 backend. Select that adaptation before executing the affected step. This is not

@@ -8,8 +8,8 @@ inputs:
     description: Tutorial path relative to the checked-out documentation repository.
     required: true
   skill-path:
-    description: SKILL.md path relative to the checked-out documentation repository.
-    required: true
+    description: Optional SKILL.md path relative to the checked-out documentation repository.
+    required: false
   workshop-name:
     description: Workshop to use. Required when the project has multiple Workshops.
     required: false
@@ -133,8 +133,9 @@ runs:
         args=()
         if [[ -n "$OPENROUTER_API_KEY" ]]; then args+=(--env OPENROUTER_API_KEY); fi
         if [[ -n "$WORKSHOP_NAME" ]]; then args+=("$WORKSHOP_NAME"); fi
-        args+=(-- test-tutorial "$TUTORIAL_PATH" --skill "$SKILL_PATH"
+        args+=(-- test-tutorial "$TUTORIAL_PATH"
           --results-dir "$RESULTS_DIR" --timeout "$TEST_TIMEOUT")
+        if [[ -n "$SKILL_PATH" ]]; then args+=(--skill "$SKILL_PATH"); fi
         if [[ -n "$MODEL" ]]; then args+=(--model "$MODEL"); fi
         status=0
         workshop run "${args[@]}" || status=$?

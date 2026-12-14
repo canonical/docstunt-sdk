@@ -15,6 +15,7 @@ so you can review findings before publishing them
 or automate the full pipeline.
 The commands are `test-tutorial`, `generate-ticket`, and `upload-ticket`.
 `test-tutorial` takes the tutorial path as its required positional argument.
+Tutorial-specific guidance can be supplied with the optional `--skill` flag.
 
 ## Getting started
 

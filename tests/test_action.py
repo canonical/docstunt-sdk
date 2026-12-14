@@ -249,6 +249,13 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(args[args.index("--model") + 1], "provider/model")
         self.assertEqual(args[args.index("--timeout") + 1], "60m")
 
+    def test_skill_input_is_optional(self):
+        self.run_test(SKILL_PATH="")
+        self.assertNotIn("--skill", self.calls()[0])
+        action = (ROOT / "action.yaml").read_text()
+        skill_input = action.split("  skill-path:\n", 1)[1].split("  workshop-name:", 1)[0]
+        self.assertIn("required: false", skill_input)
+
     def test_multiple_invocations_require_different_results_directories(self):
         self.run_test()
         first_artifact = self.outputs()["artifact-name"]

@@ -116,7 +116,10 @@ class RunnerTests(unittest.TestCase):
         self.assertNotIn("--model", call["args"])
         self.assertIn("--standalone", call["args"])
         self.assertIsNone(call["gh"])
-        self.assertEqual(call["config"], str(tester.ASSETS / "opencode.json"))
+        self.assertEqual(call["config"], str(Path(call["cwd"]) / "opencode.json"))
+        config = json.loads(Path(call["config"]).read_text())
+        self.assertEqual(config["instructions"], ["{env:DOCSTUNT_AGENTS_DIR}/AGENTS.md",
+                                                str(self.project / "SKILL.md")])
         self.assertEqual(call["instructions"], str(tester.ASSETS))
         self.assertTrue(call["db"].startswith(call["cwd"]))
         self.assertFalse(Path(call["cwd"]).is_relative_to(self.project))
@@ -129,6 +132,26 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(response.returncode, 0, response.stderr)
         args = json.loads((self.root / "called.json").read_text())["args"]
         self.assertEqual(args[args.index("--model") + 1], "opencode/big-pickle")
+
+    def test_run_without_skill_uses_only_general_instructions(self):
+        response = self.invoke("run", "tutorial.md", "--results-dir", "results",
+                               DOCSTUNT_SKILL_PATH="/must/not/be/loaded")
+        self.assertEqual(response.returncode, 0, response.stderr)
+        info = json.loads((self.project / "results/result.json").read_text())
+        self.assertIsNone(info["skill"])
+        call = json.loads((self.root / "called.json").read_text())
+        config = json.loads(Path(call["config"]).read_text())
+        self.assertEqual(config["instructions"], ["{env:DOCSTUNT_AGENTS_DIR}/AGENTS.md"])
+        self.assertIn("No tutorial-specific skill was supplied", call["args"][-1])
+        self.assertNotIn(str(self.project / "SKILL.md"), call["args"][-1])
+        self.assertIn("Skill: not supplied", (self.project / "results/environment.txt").read_text())
+
+    def test_explicit_skill_must_exist_and_stay_inside_project(self):
+        for skill in ("missing.md", "../SKILL.md", str(self.project / "SKILL.md")):
+            with self.subTest(skill=skill):
+                response = self.invoke("run", "tutorial.md", "--skill", skill)
+                self.assertEqual(response.returncode, 2, response.stderr)
+        self.assertFalse((self.root / "called.json").exists())
 
     def test_tutorial_command_entry_point(self):
         response = subprocess.run(

@@ -28,7 +28,6 @@ Forward it into Workshop by name:
 workshop launch
 workshop run --env OPENROUTER_API_KEY -- test-tutorial \
   docs/tutorials/example.md \
-  --skill docs/tutorials/example/SKILL.md \
   --results-dir .docstunt-results/example \
   --model openrouter/moonshotai/kimi-k3 --timeout 60m
 ```
@@ -38,6 +37,12 @@ Forward the variable by name as shown above.
 Omit `--env OPENROUTER_API_KEY` if suitable OpenCode authentication
 is already configured inside Workshop.
 For paid models, use a provider-side spending-limited key.
+
+No skill file is needed for a first run.
+DocStunt uses its general tester instructions by default.
+Add `--skill docs/tutorials/example/SKILL.md` for tutorial-specific guidance;
+when provided, the file must exist inside the documentation checkout.
+DocStunt does not automatically discover or generate a skill.
 
 Inspect `report.md`, `transcript.log`, `environment.txt`, and `result.json`.
 The transcript can contain tutorial output
@@ -72,7 +77,6 @@ workshop start
 
 workshop run --env OPENROUTER_API_KEY -- test-tutorial \
   docs/tutorials/example.md \
-  --skill docs/tutorials/example/SKILL.md \
   --results-dir .docstunt-results/example \
   --model openrouter/moonshotai/kimi-k3 --timeout 60m
 ```
@@ -97,7 +101,7 @@ Progress is flushed to stderr; stdout retains the final result.
 ```bash
 workshop run -- test-tutorial \
   docs/tutorials/example.md \
-  --skill docs/tutorials/example/SKILL.md --verbose
+  --verbose
 ```
 
 Full events is in `transcript.log`.
@@ -191,7 +195,6 @@ jobs:
         id: tutorial
         with:
           tutorial-path: docs/tutorials/example.md
-          skill-path: docs/tutorials/example/SKILL.md
           workshop-name: docstunt
           timeout: 60m
           openrouter-api-key: ${{ secrets.OPENROUTER_API_KEY }}
@@ -200,6 +203,8 @@ jobs:
 ```
 
 Configure `OPENROUTER_API_KEY` as a repository secret before running the workflow.
+The optional `skill-path` input supplies tutorial-specific guidance.
+Leave it unset for a first run with only DocStunt's general instructions.
 
 With multiple Workshops,
 the name is required and is used for preparation and all three commands.

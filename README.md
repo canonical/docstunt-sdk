@@ -44,12 +44,14 @@ then publish to staging `latest/edge`
 when `SDKCRAFT_STORE_CREDENTIALS_STAGING` is configured.
 Without that secret, CI still builds/tests and reports publication as skipped.
 Production/stable publication is not enabled.
-See [CI and publishing](HOWTO.md#sdk-ci-and-publishing).
 
 ## Using the SDK
 
-Inputs and output directories are relative to `/project`.
-Tutorial commands run in a unique directory outside `/project`;
+Inputs and output directories are relative to the documentation checkout,
+mounted at `/project` by default.
+The [standalone Workshop](HOWTO.md#use-the-standalone-workshop)
+uses `/home/workshop/documentation` instead.
+Tutorial commands run in a unique directory outside the checkout;
 the documentation checkout is not copied.
 Exit codes: `0` PASS/WARN, `1` tutorial failure, `2` tester failure.
 Artifacts default to `.docstunt-results/<unique-run>/`.
@@ -90,7 +92,7 @@ See [the CI guide](HOWTO.md#ci-recipe) for setup and usage.
   the script payload has no runtime base restriction.
   Other bases are not yet integration-validated.
 - No plugs or slots are declared by this SDK.
-  Results use `/project`;
+  Results use the documentation checkout (`/project` by default);
   authentication and OpenCode persistence are owned by the OpenCode SDK.
 - No daemons, paid requests, or tutorial runs are started by SDK hooks.
 - The payload uses distribution Python 3 and its standard library;

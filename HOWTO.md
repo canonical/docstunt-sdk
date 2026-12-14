@@ -208,15 +208,19 @@ For publication, include `gh-cli` in the Workshop definition and define
 `upload-ticket: upload-ticket "$@"` as in
 [`examples/workshop.yaml`](examples/workshop.yaml).
 Follow the [gh-cli SDK authentication guide](https://github.com/canonical/gh-cli-sdk#authenticate)
-to configure authentication, then publish the ticket:
+to configure authentication.
+Tickets use the `docstunt` label by default;
+create it in the target repository before publishing,
+or select existing labels with repeatable `--label` options to `test-tutorial`.
+For tickets already generated, edit the labels in `tickets.json`.
+The uploader does not create labels.
+Then publish the tickets:
 
 ```bash
 workshop run -- upload-ticket \
   .docstunt-results/example/tickets --repo OWNER/REPO
 ```
 
-Use an existing label or pass repeatable `--label` options to `test-tutorial`.
-The generic uploader does not create labels.
 Publication records each issue URL in `tickets.json`
 without changing `result.json`.
 If an upload fails, inspect the manifest and rerun the same command.
@@ -243,7 +247,11 @@ Workshop 0.9.10 or later is required for reliable action exit-code propagation.
 
 Commit the Workshop definition to your documentation repository,
 then use this workflow to launch it with `canonical/launch-workshop`.
-The DocStunt action reuses the ready Workshop for testing and reporting:
+The DocStunt action reuses the ready Workshop for testing and reporting.
+
+This example enables publication with the default `docstunt` label.
+Create that label in the target repository before running the workflow,
+or set `issue-labels` to an existing label.
 
 ```yaml
 name: Test documentation
@@ -283,6 +291,8 @@ The optional `instructions-path` input supplies tutorial-specific guidance.
 Both `tutorial-path` and `instructions-path` accept raw Markdown HTTP(S) URLs
 as well as local paths.
 Leave it unset for a first run with only DocStunt's general instructions.
+The optional `model` input selects a `provider/model`;
+omit it to use OpenCode's default model selection.
 
 With multiple Workshops,
 the name is required and is used for preparation and both commands.
@@ -299,7 +309,8 @@ Set `single-ticket: 'true'` to combine all findings into one ticket.
 Enable publication explicitly with `publish-ticket: 'true'`
 and `github-token: ${{ github.token }}`.
 The calling job needs `issues: write`, the Workshop needs `gh-cli`,
-and `issue-labels` is a comma-separated list of existing labels.
+and `issue-labels` is a comma-separated list of existing labels
+(default: `docstunt`).
 `repository` defaults to the caller repository;
 another repository requires a token with access to that target.
 PASS generates no ticket and needs no publication token.
@@ -361,8 +372,8 @@ python3 -m unittest discover -s tests -p 'test_*.py' -v
 ```
 
 Run `sdkcraft test` from the repository root for offline SDK smoke tests.
-Spread's LXD backend defaults to a container;
-the outer host and Workshop under test both use Ubuntu 26.04.
+Spread is configured to use an Ubuntu 24.04 LXD VM;
+the Workshop under test uses Ubuntu 26.04.
 Nested LXD requires separate integration validation.
 
 For a live development test, build the try SDK and enter the fixture project:

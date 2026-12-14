@@ -16,9 +16,6 @@ actions:
   test-tutorial: |
     cd /documentation || exit 2
     DOCSTUNT_PROJECT_DIR=/documentation test-tutorial "$@"
-  generate-ticket: |
-    cd /documentation || exit 2
-    generate-ticket "$@"
   upload-ticket: |
     cd /documentation || exit 2
     upload-ticket "$@"

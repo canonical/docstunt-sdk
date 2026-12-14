@@ -29,7 +29,6 @@ class StandaloneTests(unittest.TestCase):
         self.docs = self.root / "documentation checkout"
         self.project.rename(self.docs)
         for name, command in (("test-tutorial", "run"),
-                              ("generate-ticket", "generate-ticket"),
                               ("upload-ticket", "upload-ticket")):
             script = self.bin / name
             script.write_text(
@@ -51,7 +50,7 @@ class StandaloneTests(unittest.TestCase):
             capture_output=True, text=True, timeout=15,
         )
 
-    def test_testing_generation_and_upload_share_documentation_directory(self):
+    def test_testing_and_upload_share_documentation_directory(self):
         response = self.invoke("test-tutorial", "tutorial.md",
                                "--instructions", "instructions.md", "--results-dir", "results",
                                STUB_KIND="warn")
@@ -62,8 +61,6 @@ class StandaloneTests(unittest.TestCase):
         call = json.loads((self.root / "called.json").read_text())
         self.assertFalse(Path(call["cwd"]).is_relative_to(self.docs))
         self.assertIsNone(call["gh"])
-        response = self.invoke("generate-ticket", "--results-dir", "results")
-        self.assertEqual(response.returncode, 0, response.stderr)
         self.assertTrue((results / "ticket.json").is_file())
         response = self.invoke("upload-ticket", "--results-dir", "results", "--repo", "example/docs")
         self.assertEqual(response.returncode, 0, response.stderr)
@@ -87,7 +84,7 @@ class StandaloneTests(unittest.TestCase):
         self.assertIn('name: docstunt\n    channel: "latest/edge"\n    plugs:', definition)
         self.assertIn("documentation:\n        interface: mount\n        workshop-target: /documentation", definition)
         self.assertNotIn("try-docstunt", definition)
-        self.assertEqual(definition.count("    cd /documentation"), 3)
+        self.assertEqual(definition.count("    cd /documentation"), 2)
         self.assertIn("DOCSTUNT_PROJECT_DIR=/documentation", action_script("test-tutorial"))
 
 

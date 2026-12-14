@@ -53,11 +53,12 @@ The transcript can contain tutorial output
 and should be treated as potentially sensitive.
 Output directories must be new; choose a different name for each run.
 
-Use the same `--results-dir` for testing, ticket generation, and ticket upload.
-Testing creates the directory, the other commands read and add files there.
+Use the same `--results-dir` for testing and ticket upload.
+Testing creates the directory and automatically generates a ticket for WARN/FAIL;
+upload reads the ticket and records its issue URL there.
 If you omit `--results-dir` when testing,
 the tester creates a unique directory and prints its path.
-Pass that path to `generate-ticket` and `upload-ticket` using `--results-dir`.
+Pass that path to `upload-ticket` using `--results-dir`.
 
 The tutorial and optional `--instructions` also accept HTTP(S) URLs
 to raw Markdown, not rendered GitHub file pages or HTML documentation pages.
@@ -91,7 +92,7 @@ workshop run --env OPENROUTER_API_KEY -- test-tutorial \
 The definition adds a `documentation` mount plug to the DocStunt SDK
 for this Workshop only.
 
-All three actions use `/documentation` as their working directory.
+Both actions use `/documentation` as their working directory.
 Use the ticket commands below from the standalone directory as well.
 Follow the gh-cli authentication guide before publishing.
 
@@ -125,14 +126,11 @@ substituting its actual output path:
 tail -f .docstunt-results/example/transcript.log
 ```
 
-## Generate and upload a ticket
-
-```bash
-workshop run -- generate-ticket --results-dir .docstunt-results/example
-```
+## Review and upload a ticket
 
 PASS generates no ticket.
-WARN/FAIL generates `ticket.md` and `ticket.json` in the result directory.
+`test-tutorial` automatically generates `ticket.md` and `ticket.json`
+in the result directory for WARN/FAIL, including tester failures.
 Review or edit these files before upload.
 Existing tickets are never overwritten.
 Tester failures are explicitly distinguished from tutorial regressions.
@@ -148,7 +146,7 @@ workshop run -- upload-ticket \
   --results-dir .docstunt-results/example --repo OWNER/REPO
 ```
 
-Use an existing label or override generation with repeatable `--label` options.
+Use an existing label or pass repeatable `--label` options to `test-tutorial`.
 The generic uploader does not create labels.
 Publication records `issue-url.txt` without changing `result.json`.
 If `gh` reports an error, inspect the URL file before retrying:
@@ -166,7 +164,7 @@ Supply CI credentials explicitly,
 or deliberately provision existing OpenCode authentication in the Workshop.
 
 Both usage patterns below assume a documentation checkout
-with the three forwarding actions and required SDKs
+with the two forwarding actions and required SDKs
 from [`examples/workshop.yaml`](examples/workshop.yaml).
 Workshop 0.9.10 or later is required for reliable action exit-code propagation.
 
@@ -216,7 +214,7 @@ as well as local paths.
 Leave it unset for a first run with only DocStunt's general instructions.
 
 With multiple Workshops,
-the name is required and is used for preparation and all three commands.
+the name is required and is used for preparation and both commands.
 If Workshop was installed another way,
 the DocStunt action can also launch an unlaunched Workshop
 or start a stopped one.
@@ -237,7 +235,7 @@ PASS generates no ticket and needs no publication token.
 The action defaults to `.docstunt-results/ci`.
 `results-dir` can specify a new directory relative to the checkout.
 It must not exist or escape the checkout.
-The directory is shared across all three commands and uploaded in full,
+The directory is shared across both commands and uploaded in full,
 including `result.json`, tickets, and any recorded issue URL.
 When calling the action multiple times in one job,
 provide a different `results-dir` for each tutorial.
@@ -251,8 +249,9 @@ A partial publication failure still exposes its recorded issue URL.
 
 Reports are collected before the test exit status is applied.
 Set `fail-on-error: 'false'` to make tutorial/tester findings nonblocking;
-it does not suppress invalid action configuration, ticket-generation,
-or publication errors.
+it does not suppress invalid action configuration or publication errors.
+Ticket-generation failures return tester exit code `2`
+without changing the original test result.
 
 For custom CI sequencing, use `canonical/launch-workshop`
 followed by the individual Workshop commands documented above.

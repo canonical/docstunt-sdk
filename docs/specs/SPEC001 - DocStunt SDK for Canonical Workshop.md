@@ -13,8 +13,8 @@ testing, implemented in the [DocStunt SDK repository](https://github.com/canonic
 Documentation repositories supply their tutorials, optional supplemental instructions,
 and Workshop definitions.
 The SDK supplies the shared testing behaviour, execution tooling,
-report validation, and separate scripts for generating and publishing GitHub
-issues. Tests run directly inside Workshop, with OpenCode and optional GitHub CLI
+report validation, automatic ticket generation, and a separate issue-upload
+command. Tests run directly inside Workshop, with OpenCode and optional GitHub CLI
 functionality supplied by separately listed SDKs.
 
 # Rationale
@@ -42,8 +42,8 @@ This prevents straightforward local use and makes the CI runner itself the
 tutorial execution environment.
 
 Workshop provides the environment and isolation needed to reuse the same testing
-logic locally and, subsequently, in CI. Separating execution, ticket generation,
-and publication also allows maintainers to inspect results before creating an
+logic locally and, subsequently, in CI. Separating testing and ticket preparation
+from publication also allows maintainers to inspect results before creating an
 issue.
 
 # Specification
@@ -56,7 +56,7 @@ The initial implementation provides:
 - A GitHub-independent tutorial runner.
 - Shared tester instructions and OpenCode configuration.
 - Structured reports and execution artifacts.
-- Separate ticket-generation and ticket-upload scripts.
+- Automatic WARN/FAIL ticket generation during testing and a separate upload script.
 - A reference Workshop definition and usage documentation.
 - A quick-start `HOWTO.md` guide covering local tutorial testing and
   noninteractive CI execution with Workshop.
@@ -84,7 +84,7 @@ engine.
 |---|---|
 | Documentation repository | Tutorials, supplemental instructions and supporting files, Workshop definition, tutorial selection, environment prerequisites. |
 | `opencode` SDK | OpenCode executable and its persistent configuration/data interfaces. |
-| DocStunt SDK | Shared instructions, runner configuration, execution, validation, artifacts, ticket generation and upload scripts. |
+| DocStunt SDK | Shared instructions, runner configuration, execution, validation, artifacts, automatic ticket generation, and a separate upload command. |
 | Optional `gh-cli` SDK | GitHub CLI executable for issue publication inside Workshop. |
 | Future CI integration | Workshop lifecycle, secret injection, invocation, artifact collection, and publication policy. |
 
@@ -168,8 +168,8 @@ the action name for a workshop name.
 
 The executable can also be invoked directly inside the workshop. Despite the
 broader command name, the documentation input is currently an executable
-tutorial, not arbitrary reference or conceptual documentation. Ticket generation
-and upload remain separate scripts.
+tutorial, not arbitrary reference or conceptual documentation.
+Testing includes ticket generation; upload remains a separate command.
 
 | Input | Requirement |
 |---|---|
@@ -179,6 +179,7 @@ and upload remain separate scripts.
 | `--model` | Optional provider/model override; when omitted, let OpenCode resolve its default model. |
 | `--timeout` | Optional positive duration; defaults to `60m`. |
 | `--verbose` | Show live model steps, completed tool calls and output, and elapsed-time heartbeats on stderr. |
+| `--label` | Repeatable label for the automatically generated WARN/FAIL ticket; defaults to `docstunt`. |
 
 The runner must:
 
@@ -191,7 +192,8 @@ The runner must:
 7. Capture execution and environment details.
 8. Enforce the timeout and terminate the execution session on expiry.
 9. Validate and normalize the report.
-10. Print the final result and artifact location.
+10. Generate a ticket for WARN/FAIL, including clearly identified tester failures.
+11. Print the final result and artifact location.
 
 Remote inputs must be fetched before invoking OpenCode, with a 30-second network
 timeout, a 2 MiB limit per file, and a bounded HTTP(S)-only redirect chain.
@@ -373,15 +375,13 @@ Exit codes:
 
 ## 9. Ticket generation and publication
 
-Provide two independent scripts.
-
-Both scripts require `--results-dir` naming the same run directory created by
-`test-tutorial`. Testing creates that directory; generation adds ticket
-files there, and upload reads those files and records the issue URL there.
+`test-tutorial` automatically prepares tickets after saving the result and report.
+`upload-ticket` requires `--results-dir` naming the same run directory.
+It reads the generated ticket and records the issue URL there.
 
 ### Generate ticket
 
-Consumes the normalized result and report, producing:
+As part of `test-tutorial`, consume the normalized result and report, producing:
 
 - `ticket.md`: issue body.
 - `ticket.json`: title, proposed labels, and generation metadata.
@@ -390,6 +390,8 @@ Generation is deterministic, requires neither `gh` nor GitHub authentication,
 and does not create an issue. By default, `PASS` produces no ticket.
 
 Tester failures must be clearly identified as testing-infrastructure problems.
+Ticket-generation failures must return exit code `2` while preserving the original
+report, transcript, and result metadata. Publication must not run implicitly.
 
 ### Upload ticket
 

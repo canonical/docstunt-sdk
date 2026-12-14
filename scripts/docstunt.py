@@ -513,6 +513,12 @@ def run(args):
     )
     write_json(output / "result.json", info)
     print(f"{info['result'].upper()}: {output}")
+    if info["result"] != "pass":
+        try:
+            generate_ticket(output, args.label)
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            print(f"Error generating ticket: {redact(str(exc), os.environ)}", file=sys.stderr)
+            return 2
     if reason:
         print(f"Error: {reason}", file=sys.stderr)
         return 2
@@ -528,14 +534,14 @@ def failure_category(info):
     return "tutorial_failure" if info["result"] == "fail" else "no_failure"
 
 
-def generate(args):
-    directory = Path(args.results_dir).resolve()
+def generate_ticket(directory, labels=None):
+    """Prepare a reviewable ticket without publishing or changing test results."""
+    directory = Path(directory).resolve()
     info = json.loads((directory / "result.json").read_text())
     if info.get("schema_version") != 1 or info.get("result") not in {"pass", "warn", "fail"}:
         raise ValueError("Unsupported or invalid result.json")
     if info["result"] == "pass":
-        print("PASS: no ticket generated")
-        return 0
+        return
     if (directory / "ticket.json").exists() or (directory / "ticket.md").exists():
         raise ValueError("Ticket files already exist; do not overwrite reviewed tickets")
     report = directory / "report.md"
@@ -557,11 +563,9 @@ def generate(args):
     )
     (directory / "ticket.md").write_text(body)
     write_json(directory / "ticket.json", {
-        "schema_version": 1, "title": title, "labels": args.label or ["docstunt"],
+        "schema_version": 1, "title": title, "labels": labels or ["docstunt"],
         "body_file": "ticket.md", "result": info["result"],
     })
-    print(directory / "ticket.json")
-    return 0
 
 
 def upload(args):
@@ -608,11 +612,8 @@ def main(argv=None):
     run_parser.add_argument("--model")
     run_parser.add_argument("--timeout", type=duration, default=3600)
     run_parser.add_argument("--verbose", action="store_true", help="Show live model steps and completed tool output")
+    run_parser.add_argument("--label", action="append", help="Label for the generated WARN/FAIL ticket (repeatable; default: docstunt)")
     run_parser.set_defaults(function=run)
-    generate_parser = commands.add_parser("generate-ticket")
-    generate_parser.add_argument("--results-dir", required=True, help="Run directory containing result.json and report artifacts")
-    generate_parser.add_argument("--label", action="append")
-    generate_parser.set_defaults(function=generate)
     upload_parser = commands.add_parser("upload-ticket")
     upload_parser.add_argument("--results-dir", required=True, help="Run directory containing the generated ticket files")
     upload_parser.add_argument("--repo", required=True)

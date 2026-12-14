@@ -10,10 +10,10 @@ and report failures or suggested changes.
 Run it locally in Workshop to validate edits or migrations,
 or periodically in CI to catch drift.
 
-Testing, ticket generation, and issue publication are separate commands,
-so you can review findings before publishing them
-or automate the full pipeline.
-The commands are `test-tutorial`, `generate-ticket`, and `upload-ticket`.
+`test-tutorial` tests the tutorial and automatically prepares a ticket
+for WARN/FAIL results.
+Publication stays separate through `upload-ticket`,
+so you can review findings before publishing them or automate the full pipeline.
 `test-tutorial` takes the tutorial path as its required positional argument.
 Tutorial-specific guidance can be supplied with the optional `--instructions` flag.
 Both inputs accept local files or HTTP(S) URLs to raw Markdown.
@@ -52,10 +52,9 @@ Artifacts default to `.docstunt-results/<unique-run>/`.
 Explicit output directories must not already exist.
 Preserve this directory to review results.
 
-All three commands use `--results-dir`: testing creates it,
-ticket generation adds ticket files,
-and upload reads those files and records the issue URL.
-Testing can choose a unique default; generation and upload require the flag.
+Both commands use `--results-dir`: testing creates it with reports
+and any generated ticket; upload reads the ticket and records the issue URL.
+Testing can choose a unique default; upload requires the flag.
 
 In `result.json`, PASS/WARN results use `"failure_category": "no_failure"`;
 failed runs use a specific category such as `tutorial_failure` or `agent_error`.

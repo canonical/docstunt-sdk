@@ -128,6 +128,8 @@ class MarkdownURLTests(unittest.TestCase):
                 self.assertEqual(info["completion_status"], "tester_failure")
                 self.assertEqual(info["failure_category"], "input_error")
                 self.assertIn("Tester failure", (self.project / directory / "report.md").read_text())
+                ticket = json.loads((self.project / directory / "ticket.json").read_text())
+                self.assertIn("tester failure", ticket["title"])
         self.assertFalse((self.root / "called.json").exists())
 
     def test_instructions_download_failure_preserves_tutorial_snapshot(self):
@@ -156,11 +158,9 @@ class MarkdownURLTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "timed out"):
                 test_runner.tester.download_markdown(self.base + "/slow", output, "tutorial", {})
 
-    def test_remote_result_can_generate_ticket(self):
+    def test_remote_run_generates_ticket(self):
         tutorial = self.base + "/tutorial.md?revision=v1.0"
         response = self.invoke("run", tutorial, "--results-dir", "results", STUB_KIND="warn")
-        self.assertEqual(response.returncode, 0, response.stderr)
-        response = self.invoke("generate-ticket", "--results-dir", "results")
         self.assertEqual(response.returncode, 0, response.stderr)
         self.assertIn(tutorial, (self.project / "results/ticket.md").read_text())
         ticket = json.loads((self.project / "results/ticket.json").read_text())

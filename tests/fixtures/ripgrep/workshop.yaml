@@ -10,4 +10,3 @@ actions:
     test-tutorial \
       tutorial.md \
       --instructions instructions.md "$@"
-  generate-ticket: generate-ticket "$@"

@@ -97,7 +97,7 @@ runs:
           exit 2
         fi
 
-    - name: Test documentation in Workshop
+    - name: Test tutorial and generate ticket in Workshop
       id: test
       shell: bash
       env:
@@ -108,6 +108,7 @@ runs:
         TEST_TIMEOUT: ${{ inputs.timeout }}
         RESULTS_DIR: ${{ inputs.results-dir }}
         OPENROUTER_API_KEY: ${{ inputs.openrouter-api-key }}
+        ISSUE_LABELS: ${{ inputs.issue-labels }}
       run: |
         cd "$GITHUB_WORKSPACE" || exit 2
         # Validate before exposing the path to later steps or collecting artifacts.
@@ -137,6 +138,12 @@ runs:
           --results-dir "$RESULTS_DIR" --timeout "$TEST_TIMEOUT")
         if [[ -n "$INSTRUCTIONS_PATH" ]]; then args+=(--instructions "$INSTRUCTIONS_PATH"); fi
         if [[ -n "$MODEL" ]]; then args+=(--model "$MODEL"); fi
+        IFS=',' read -ra labels <<< "$ISSUE_LABELS"
+        for label in "${labels[@]}"; do
+          label="${label#"${label%%[![:space:]]*}"}"
+          label="${label%"${label##*[![:space:]]}"}"
+          if [[ -n "$label" ]]; then args+=(--label "$label"); fi
+        done
         status=0
         workshop run "${args[@]}" || status=$?
         if [[ "$status" != 0 && "$status" != 1 && "$status" != 2 ]]; then status=2; fi
@@ -151,30 +158,9 @@ runs:
         printf 'result=%s\nhas-result=%s\nexit-code=%s\n' \
           "$result" "$has_result" "$status" >> "$GITHUB_OUTPUT"
 
-    - name: Generate ticket
-      if: ${{ !cancelled() && steps.test.outputs.has-result == 'true' }}
-      id: generate
-      shell: bash
-      env:
-        WORKSHOP_NAME: ${{ inputs.workshop-name }}
-        RESULTS_DIR: ${{ steps.test.outputs.results-dir }}
-        ISSUE_LABELS: ${{ inputs.issue-labels }}
-      run: |
-        cd "$GITHUB_WORKSPACE" || exit 2
-        args=()
-        if [[ -n "$WORKSHOP_NAME" ]]; then args+=("$WORKSHOP_NAME"); fi
-        args+=(-- generate-ticket --results-dir "$RESULTS_DIR")
-        IFS=',' read -ra labels <<< "$ISSUE_LABELS"
-        for label in "${labels[@]}"; do
-          label="${label#"${label%%[![:space:]]*}"}"
-          label="${label%"${label##*[![:space:]]}"}"
-          if [[ -n "$label" ]]; then args+=(--label "$label"); fi
-        done
-        workshop run "${args[@]}"
-
     - name: Upload ticket
       id: upload
-      if: ${{ !cancelled() && inputs.publish-ticket == 'true' && steps.generate.outcome == 'success' }}
+      if: ${{ !cancelled() && inputs.publish-ticket == 'true' && steps.test.outputs.has-result == 'true' }}
       shell: bash
       env:
         WORKSHOP_NAME: ${{ inputs.workshop-name }}

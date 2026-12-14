@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 SHARED = Path(os.environ.get("DOCSTUNT_ASSETS") or Path(__file__).resolve().parents[1] / "scripts")
 spec = importlib.util.spec_from_file_location("docstunt", SHARED / "docstunt.py")
@@ -163,6 +164,7 @@ class RunnerTests(unittest.TestCase):
         self.assertNotIn("--tutorial", response.stdout)
         self.assertIn("--results-dir", response.stdout)
         self.assertIn("--instructions", response.stdout)
+        self.assertIn("--label", response.stdout)
 
     def test_tutorial_positional_accepts_spaces_and_options_before_or_after(self):
         (self.project / "tutorial with spaces.md").write_text("# Tutorial\n")
@@ -331,16 +333,16 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(before, (self.project / "results/result.json").read_bytes())
 
     def test_ticket_and_upload(self):
-        self.assertEqual(self.run_test(STUB_KIND="warn").returncode, 0)
+        self.assertEqual(self.run_test("--label", "documentation", "--label", "docstunt",
+                                       STUB_KIND="warn").returncode, 0)
         directory = str(self.project / "results")
-        response = self.invoke("generate-ticket", "--results-dir", directory, "--label", "documentation")
-        self.assertEqual(response.returncode, 0, response.stderr)
         ticket = json.loads((Path(directory) / "ticket.json").read_text())
-        self.assertEqual(ticket["labels"], ["documentation"])
+        self.assertEqual(ticket["labels"], ["documentation", "docstunt"])
         self.assertIn("**Failure category:** no_failure", (Path(directory) / "ticket.md").read_text())
         self.assertFalse((self.root / "gh.json").exists())
         before = (Path(directory) / "ticket.md").read_bytes()
-        self.assertEqual(self.invoke("generate-ticket", "--results-dir", directory).returncode, 2)
+        with self.assertRaisesRegex(ValueError, "Ticket files already exist"):
+            tester.generate_ticket(directory)
         self.assertEqual(before, (Path(directory) / "ticket.md").read_bytes())
         response = self.invoke("upload-ticket", "--results-dir", directory, "--repo", "example/docs")
         self.assertEqual(response.returncode, 0, response.stderr)
@@ -354,7 +356,6 @@ class RunnerTests(unittest.TestCase):
     def test_same_relative_results_dir_throughout_pipeline(self):
         steps = (
             ("run", "tutorial.md", "--instructions", "instructions.md", "--results-dir", "bundle"),
-            ("generate-ticket", "--results-dir", "bundle"),
             ("upload-ticket", "--results-dir", "bundle", "--repo", "example/docs"),
         )
         original_result = None
@@ -380,12 +381,12 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(json.loads(result.read_text())["result"], "pass")
 
     def test_results_dir_help_and_required_ticket_arguments(self):
-        for command in ("run", "generate-ticket", "upload-ticket"):
+        for command in ("run", "upload-ticket"):
             with self.subTest(command=command):
                 response = self.invoke(command, "--help")
                 self.assertEqual(response.returncode, 0, response.stderr)
                 self.assertIn("--results-dir", response.stdout)
-        for command, args in (("generate-ticket", []), ("upload-ticket", ["--repo", "example/docs"])):
+        for command, args in (("upload-ticket", ["--repo", "example/docs"]),):
             with self.subTest(command=command):
                 response = self.invoke(command, *args)
                 self.assertEqual(response.returncode, 2)
@@ -394,10 +395,38 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse((self.root / "gh.json").exists())
 
     def test_pass_produces_no_ticket(self):
-        self.run_test()
-        response = self.invoke("generate-ticket", "--results-dir", str(self.project / "results"))
+        response = self.run_test()
         self.assertEqual(response.returncode, 0)
         self.assertFalse((self.project / "results/ticket.json").exists())
+        self.assertFalse((self.project / "results/ticket.md").exists())
+
+    def test_failures_automatically_prepare_ticket_without_publishing(self):
+        for kind, status, category in (("warn", 0, "no_failure"),
+                                       ("fail", 1, "tutorial_failure"),
+                                       ("error", 2, "agent_error")):
+            with self.subTest(kind=kind):
+                response = self.invoke("run", "tutorial.md", "--results-dir", kind, STUB_KIND=kind)
+                self.assertEqual(response.returncode, status, response.stderr)
+                directory = self.project / kind
+                self.assertTrue((directory / "ticket.json").is_file())
+                self.assertIn(f"**Failure category:** {category}", (directory / "ticket.md").read_text())
+        self.assertFalse((self.root / "gh.json").exists())
+
+    def test_ticket_generation_error_preserves_test_results(self):
+        with patch.dict(os.environ, {**self.environment, "STUB_KIND": "warn"}), \
+                patch.object(tester, "generate_ticket", side_effect=OSError("Cannot write ticket")), \
+                patch("sys.stdout", new_callable=io.StringIO), \
+                patch("sys.stderr", new_callable=io.StringIO) as errors:
+            status = tester.main(["run", "tutorial.md", "--results-dir", "ticket-error"])
+        self.assertEqual(status, 2)
+        self.assertIn("Error generating ticket", errors.getvalue())
+        directory = self.project / "ticket-error"
+        info = json.loads((directory / "result.json").read_text())
+        self.assertEqual(info["result"], "warn")
+        self.assertEqual(info["completion_status"], "completed")
+        self.assertEqual(info["failure_category"], "no_failure")
+        self.assertTrue((directory / "report.md").is_file())
+        self.assertTrue((directory / "transcript.log").is_file())
 
     def test_legacy_null_category_renders_without_rewriting_result(self):
         for kind, expected in (("warn", "no_failure"), ("fail", "tutorial_failure"), ("error", "agent_error")):
@@ -411,8 +440,9 @@ class RunnerTests(unittest.TestCase):
                     info["failure_category"] = None
                     path.write_text(json.dumps(info))
                 before = path.read_bytes()
-                response = self.invoke("generate-ticket", "--results-dir", str(directory))
-                self.assertEqual(response.returncode, 0, response.stderr)
+                (directory / "ticket.md").unlink()
+                (directory / "ticket.json").unlink()
+                tester.generate_ticket(directory)
                 self.assertIn(f"**Failure category:** {expected}", (directory / "ticket.md").read_text())
                 self.assertEqual(path.read_bytes(), before)
 
@@ -433,7 +463,6 @@ class RunnerTests(unittest.TestCase):
         self.run_test(STUB_KIND="fail")
         directory = str(self.project / "results")
         before = (Path(directory) / "result.json").read_bytes()
-        self.invoke("generate-ticket", "--results-dir", directory)
         response = self.invoke("upload-ticket", "--results-dir", directory, "--repo", "example/docs", GH_STUB_EXIT="1")
         self.assertEqual(response.returncode, 2)
         self.assertTrue((Path(directory) / "issue-url.txt").exists())

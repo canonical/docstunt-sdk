@@ -24,7 +24,7 @@ def action_script(step_id):
     return "\n".join(line[8:] for line in lines[run:end]) + "\n"
 
 WORKSHOP = '''#!/usr/bin/env python3
-import json, os, pathlib, subprocess, sys
+import json, os, pathlib, runpy, subprocess, sys
 args = sys.argv[1:]
 with open(os.environ["CALL_LOG"], "a") as stream:
     stream.write(json.dumps(args) + "\\n")
@@ -78,6 +78,9 @@ if action == "test-tutorial":
         ("None.\\n" if kind == "pass" else "- Fix it.\\n"))
     (directory / "environment.txt").write_text("Captured environment\\n")
     (directory / "transcript.log").write_text("Captured transcript\\n")
+    if kind in ("warn", "fail"):
+        labels = [rest[index + 1] for index, value in enumerate(rest) if value == "--label"]
+        runpy.run_path(os.environ["RUNNER"])["generate_ticket"](directory, labels)
     sys.exit(int(os.environ.get("STUB_EXIT", "0")))
 sys.exit(subprocess.run([sys.executable, os.environ["RUNNER"], action, *rest]).returncode)
 '''
@@ -154,10 +157,9 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(args[args.index("--instructions") + 1], self.env["INSTRUCTIONS_PATH"])
         self.assertNotIn("--model", args)
         self.assertEqual(self.outputs()["result"], "pass")
-        self.assertEqual(self.invoke("generate").returncode, 0)
         self.assertFalse((directory / "ticket.json").exists())
         self.assertEqual(self.invoke("upload").returncode, 0)
-        self.assertEqual(len(self.calls()), 2)
+        self.assertEqual(len(self.calls()), 1)
         self.assertEqual(self.invoke("report").returncode, 0)
         self.assertIn("**Result:** pass", (self.root / "summary").read_text())
 
@@ -202,10 +204,9 @@ class ActionTests(unittest.TestCase):
     def test_named_workshop_warn_generates_and_uploads(self):
         self.env["WORKSHOP_NAME"] = "documentation"
         directory = self.run_test(STUB_RESULT="warn", MODEL="provider/model",
-                                  OPENROUTER_API_KEY="model-secret")
+                                  OPENROUTER_API_KEY="model-secret",
+                                  ISSUE_LABELS=" docstunt, documentation ")
         original = (directory / "result.json").read_bytes()
-        response = self.invoke("generate", ISSUE_LABELS=" docstunt, documentation ")
-        self.assertEqual(response.returncode, 0, response.stderr)
         self.assertEqual(json.loads((directory / "ticket.json").read_text())["labels"],
                          ["docstunt", "documentation"])
         response = self.invoke("upload", GH_TOKEN="publication-secret")
@@ -217,7 +218,7 @@ class ActionTests(unittest.TestCase):
             self.assertNotIn("model-secret", args)
             self.assertNotIn("publication-secret", args)
         self.assertEqual(self.calls()[0][1:3], ["--env", "OPENROUTER_API_KEY"])
-        self.assertEqual(self.calls()[2][1:3], ["--env", "GH_TOKEN"])
+        self.assertEqual(self.calls()[1][1:3], ["--env", "GH_TOKEN"])
         self.assertEqual((directory / "result.json").read_bytes(), original)
 
     def test_failures_still_generate_tickets_and_keep_categories(self):
@@ -226,7 +227,6 @@ class ActionTests(unittest.TestCase):
                 directory = self.run_test(RESULTS_DIR=f"results/{category}", STUB_RESULT="fail",
                                           STUB_EXIT=str(status), STUB_CATEGORY=category)
                 self.assertEqual(self.outputs()["exit-code"], str(status))
-                self.assertEqual(self.invoke("generate").returncode, 0)
                 body = (directory / "ticket.md").read_text()
                 self.assertIn(f"**Failure category:** {category}", body)
                 self.assertEqual(self.invoke("report").returncode, 0)
@@ -316,15 +316,13 @@ class ActionTests(unittest.TestCase):
 
     def test_publication_requires_token_only_when_ticket_exists(self):
         self.run_test(STUB_RESULT="warn")
-        self.assertEqual(self.invoke("generate").returncode, 0)
         response = self.invoke("upload")
         self.assertEqual(response.returncode, 2)
         self.assertIn("github-token is required", response.stderr)
-        self.assertEqual(len(self.calls()), 2)
+        self.assertEqual(len(self.calls()), 1)
 
     def test_partial_publication_keeps_issue_url(self):
         directory = self.run_test(STUB_RESULT="warn")
-        self.assertEqual(self.invoke("generate").returncode, 0)
         self.assertEqual(self.invoke("upload", GH_TOKEN="publication-secret", UPLOAD_EXIT="1").returncode, 2)
         self.assertEqual(self.invoke("report").returncode, 0)
         self.assertEqual(self.outputs()["issue-url"], "https://github.com/example/docs/issues/123")
@@ -333,13 +331,13 @@ class ActionTests(unittest.TestCase):
     def test_action_conditions_and_artifact_collection(self):
         action = (ROOT / "action.yaml").read_text()
         self.assertIn("inputs.publish-ticket == 'true'", action)
-        self.assertIn("steps.generate.outcome == 'success'", action)
+        self.assertNotIn("id: generate", action)
         self.assertIn("steps.test.outputs.has-result == 'true'", action)
         self.assertIn("inputs.fail-on-error == 'true'", action)
         self.assertIn("include-hidden-files: true", action)
         self.assertNotIn("continue-on-error: true", action)
         self.assertLess(action.index("uses: actions/upload-artifact"), action.index("run: exit"))
-        self.assertEqual(action.count("WORKSHOP_NAME: ${{ inputs.workshop-name }}"), 4)
+        self.assertEqual(action.count("WORKSHOP_NAME: ${{ inputs.workshop-name }}"), 3)
         self.assertLess(action.index("id: prepare"), action.index("id: test"))
 
 

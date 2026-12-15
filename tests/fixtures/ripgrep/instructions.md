@@ -1,7 +1,4 @@
----
-name: test-ripgrep-comparison
-description: Testing context for the small grep and ripgrep comparison tutorial.
----
+# Ripgrep comparison instructions
 
 Run the tutorial in an empty directory on Ubuntu. Installation is part of the
 tutorial, not a prerequisite to prepare on its behalf. A previously installed

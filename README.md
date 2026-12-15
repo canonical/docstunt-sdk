@@ -10,9 +10,15 @@ and report failures or suggested changes.
 Run it locally in Workshop to validate edits or migrations,
 or periodically in CI to catch drift.
 
-Testing, ticket generation, and issue publication are separate commands,
-so you can review findings before publishing them
-or automate the full pipeline.
+`test-tutorial` tests the tutorial and prepares one ticket per finding
+for WARN/FAIL results, or one combined ticket with `--single-ticket`.
+Publication stays separate through `upload-ticket`,
+so you can review findings before publishing them or automate the full pipeline.
+Use the interactive `review-findings` action to discuss findings one by one
+and write your own instructions for the next run.
+`test-tutorial` takes the tutorial path as its required positional argument.
+Tutorial-specific guidance can be supplied with the optional `--instructions` flag.
+Both inputs accept local files or HTTP(S) URLs to raw Markdown.
 
 ## Getting started
 
@@ -20,6 +26,8 @@ See [HOWTO.md](HOWTO.md) for tutorial testing, CI recipes, and SDK development.
 The reference definition is in [examples/workshop.yaml](examples/workshop.yaml).
 To try it without adding a definition to your documentation checkout,
 see [the standalone Workshop](HOWTO.md#use-the-standalone-workshop).
+See [reviewing findings](HOWTO.md#review-findings-and-write-instructions)
+for the interactive instructions-writing workflow.
 
 ## Development and release branches
 
@@ -36,22 +44,25 @@ then publish to staging `latest/edge`
 when `SDKCRAFT_STORE_CREDENTIALS_STAGING` is configured.
 Without that secret, CI still builds/tests and reports publication as skipped.
 Production/stable publication is not enabled.
-See [CI and publishing](HOWTO.md#sdk-ci-and-publishing).
 
 ## Using the SDK
 
-Inputs and output directories are relative to `/project`.
-Tutorial commands run in a unique directory outside `/project`;
+Inputs and output directories are relative to the documentation checkout,
+mounted at `/project` by default.
+The [standalone Workshop](HOWTO.md#use-the-standalone-workshop)
+uses `/home/workshop/documentation` instead.
+Tutorial commands run in a unique directory outside the checkout;
 the documentation checkout is not copied.
 Exit codes: `0` PASS/WARN, `1` tutorial failure, `2` tester failure.
 Artifacts default to `.docstunt-results/<unique-run>/`.
 Explicit output directories must not already exist.
 Preserve this directory to review results.
 
-All three commands use `--results-dir`: testing creates it,
-ticket generation adds ticket files,
-and upload reads those files and records the issue URL.
-Testing can choose a unique default; generation and upload require the flag.
+Testing writes reports, linked Markdown findings under `findings/`,
+and generated tickets under `tickets/` in its results directory.
+`upload-ticket` takes that tickets folder as a positional argument
+and publishes the entries listed in `tickets.json`.
+It records each URL in the manifest and skips published entries on retries.
 
 In `result.json`, PASS/WARN results use `"failure_category": "no_failure"`;
 failed runs use a specific category such as `tutorial_failure` or `agent_error`.
@@ -81,7 +92,7 @@ See [the CI guide](HOWTO.md#ci-recipe) for setup and usage.
   the script payload has no runtime base restriction.
   Other bases are not yet integration-validated.
 - No plugs or slots are declared by this SDK.
-  Results use `/project`;
+  Results use the documentation checkout (`/project` by default);
   authentication and OpenCode persistence are owned by the OpenCode SDK.
 - No daemons, paid requests, or tutorial runs are started by SDK hooks.
 - The payload uses distribution Python 3 and its standard library;

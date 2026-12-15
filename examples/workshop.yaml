@@ -9,6 +9,6 @@ sdks:
   - name: gh-cli
     channel: "latest/stable"
 actions:
-  test-documentation: test-documentation "$@"
-  generate-ticket: generate-ticket "$@"
+  test-tutorial: test-tutorial "$@"
+  review-findings: review-findings "$@"
   upload-ticket: upload-ticket "$@"

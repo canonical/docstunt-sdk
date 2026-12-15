@@ -1,8 +1,7 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "instructions": [
-    "{env:DOCSTUNT_AGENTS_DIR}/AGENTS.md",
-    "{env:DOCSTUNT_SKILL_PATH}"
+    "{env:DOCSTUNT_CONFIG_DIR}/DocStunt.md"
   ],
   "permissions": [
     { "action": "*", "resource": "*", "effect": "allow" }

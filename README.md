@@ -105,6 +105,11 @@ Consult the prerequisite SDKs' documentation for their own interfaces.
 
 ## Current limitations
 
+- With OpenCode 2.5.1 in Workshop, `review-findings` starts with Build
+  instead of `docstunt-review` because of an upstream `--prompt` startup race.
+  Tracked in [opencode#63192](https://github.com/anomalyco/opencode/issues/63192).
+  Select `docstunt-review` before continuing a review;
+  the initial request has already run as Build.
 - Observed step costs are marked `estimated_main_session_only`,
   not a billing total.
   A resolved model is recorded from assistant messages when available;

@@ -182,8 +182,12 @@ workshop run --env OPENROUTER_API_KEY -- test-tutorial docs/tutorials/example.md
 
 Review requires an interactive terminal and is not a CI action.
 OpenCode permissions restrict the reviewer to reading the named evidence,
-asking questions, and editing the instructions file and review record.
-Edits to the instructions file require approval in OpenCode.
+asking questions, fetching HTTP(S) reference pages, and editing the instructions
+file and review record.
+Reference fetches and edits to the instructions file require approval in OpenCode.
+Online references are supporting context, not a replacement for the original
+run evidence; their content may have changed since the test.
+Shell commands, web search, and tutorial execution remain blocked.
 These are tool permissions, not an operating-system sandbox.
 
 ## Review and upload tickets

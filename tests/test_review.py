@@ -1,5 +1,6 @@
 """Interactive review contracts with a fake terminal and executable OpenCode stub."""
 
+import fnmatch
 import io
 import json
 import os
@@ -109,6 +110,30 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(self.call()['agent']['permissions'], rules)
         self.assertFalse(any(rule['action'] in ('shell', 'subagent', 'webfetch', 'websearch')
                              and rule['effect'] == 'allow' for rule in rules))
+
+    def test_reference_fetches_require_approval_without_broadening_other_tools(self):
+        status, _, error = self.review('--instructions', 'next-run.md')
+        self.assertEqual(status, 0, error)
+        call = self.call()
+        for source in ('config', 'agent'):
+            rules = call[source]['permissions']
+
+            def effect(action, resource):
+                return [rule['effect'] for rule in rules
+                        if fnmatch.fnmatchcase(action, rule['action'])
+                        and fnmatch.fnmatchcase(resource, rule['resource'])][-1]
+
+            with self.subTest(source=source):
+                self.assertEqual(effect('webfetch', 'https://example.com/reference'), 'ask')
+                self.assertEqual(effect('webfetch', 'http://example.com/reference'), 'ask')
+                self.assertEqual(effect('webfetch', 'file:///etc/passwd'), 'deny')
+                self.assertEqual(effect('shell', 'curl https://example.com'), 'deny')
+                self.assertEqual(effect('websearch', 'tutorial reference'), 'deny')
+                self.assertEqual(effect('subagent', 'general'), 'deny')
+                self.assertEqual(effect('read', str(self.project / 'unrelated.md')), 'deny')
+                self.assertEqual(effect('edit', str(self.results / 'report.md')), 'deny')
+        self.assertIn('## Consult online references', call['agent_prompt'])
+        self.assertIn('You may fetch relevant HTTP(S) reference pages with approval', call['args'][-1])
 
     def test_confirmed_edits_are_host_visible_and_original_test_is_unchanged(self):
         destination = self.project / 'instructions.md'

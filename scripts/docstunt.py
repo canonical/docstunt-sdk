@@ -527,7 +527,10 @@ def run(args):
             f"Write each finding as a Markdown file under {json.dumps(str(output / 'findings'))}. "
             "Each finding starts with # TITLE and has ## Step, ## Observation, and ## Suggested changes. "
             "The report's Issues section must be a consecutive numbered list of links like "
-            "1. [Finding title](findings/001.md), or None. when there are no issues. "
+            "1. [Finding title](findings/001.md) for WARN or FAIL. Use None. only for PASS. "
+            "Every WARN or FAIL must link at least one finding, including when an unsuitable environment "
+            "blocks the run and no tutorial defect was demonstrated. Distinguish observed failures "
+            "from suspected causes. "
             "Do not add an Environment section. Do not delegate to other agents."
         )
         command = ["opencode", "--standalone", "run", "--auto", "--agent", "build", "--format", "json"]

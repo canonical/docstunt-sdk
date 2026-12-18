@@ -119,8 +119,9 @@ Pick exactly one result:
   suggested changes a maintainer should act on (for example a renamed flag, an
   output that drifted, a confusing or missing step, or a stale link). Use `WARN`
   whenever there is at least one actionable issue, even if execution completed.
-- **`FAIL`** — the tutorial is broken or blocked: a step errors in a way a
-  reader cannot get past, or produces a clearly wrong result.
+- **`FAIL`** — the run is broken or blocked: a step errors in a way a reader
+  cannot get past, produces a clearly wrong result, or cannot be completed in
+  the provided environment.
 
 When in doubt between `PASS` and `WARN`, choose `WARN` — it is better to surface
 a possible improvement than to stay silent.
@@ -149,7 +150,13 @@ Write each independent issue to a separate Markdown file in the `findings/`
 directory beside the report. Link only those files from the numbered Issues list,
 starting at 1 with no gaps or duplicate references.
 Use simple filenames such as `001.md` and `002.md`.
-If there are no issues, write `None.` in the Issues section and no finding files.
+Every `WARN` or `FAIL` report must link at least one finding. Use `None.` in
+`## Issues` only for `PASS`.
+If the environment blocks the run, write and link an environment-blocker
+finding even if no tutorial defect was demonstrated. Name the blocked step,
+describe the observed failure and unmet prerequisite, and suggest a rerun in
+a suitable environment. Distinguish observed facts from suspected causes;
+do not propose tutorial edits without evidence of a documentation defect.
 Do not invent extra issues or split one root cause into duplicate findings.
 
 Each finding must have this format:
@@ -164,7 +171,8 @@ The affected tutorial step or command.
 What the tutorial said and what actually happened, with relevant evidence.
 
 ## Suggested changes
-Concrete edits that would resolve this issue or improve the tutorial.
+Concrete tutorial edits for a documentation issue, or the setup needed for a
+rerun for an environment blocker.
 ```
 
 Findings must be self-contained so they can be published as separate tickets.

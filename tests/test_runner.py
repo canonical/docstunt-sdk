@@ -45,7 +45,7 @@ if kind == 'error-zero':
     print(json.dumps({'type': 'error', 'error': {'message': 'auth failed'}}))
     sys.exit(0)
 target = json.loads(re.search(r'Write exactly one final report to (".*?")\.', args[-1])[1])
-result = 'FAIL' if kind == 'fail' else 'WARN' if kind in ('warn', 'multi') else 'PASS'
+result = 'FAIL' if kind in ('fail', 'failed-without-findings') else 'WARN' if kind in ('warn', 'multi') else 'PASS'
 issues = []
 if kind in ('warn', 'fail', 'findings', 'suggestions', 'multi'):
     root = pathlib.Path(target).parent / 'findings'
@@ -161,6 +161,24 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("No tutorial-specific instructions were supplied", call["args"][-1])
         self.assertNotIn(str(self.project / "instructions.md"), call["args"][-1])
         self.assertIn("Instructions: not supplied", (self.project / "results/environment.txt").read_text())
+
+    def test_environment_blocker_requires_a_linked_finding(self):
+        response = self.run_test(STUB_KIND="failed-without-findings")
+        self.assertEqual(response.returncode, 2, response.stderr)
+        self.assertEqual(self.info["failure_category"], "invalid_report")
+        results = self.project / "results"
+        self.assertTrue((results / "report.partial.md").read_text().endswith("## Issues\nNone.\n"))
+        self.assertIn("WARN/FAIL reports must link at least one finding",
+                      (results / "findings/tester-error.md").read_text())
+
+        call = json.loads((self.root / "called.json").read_text())
+        prompt = call["args"][-1]
+        self.assertIn("Every WARN or FAIL must link at least one finding", prompt)
+        self.assertIn("blocks the run and no tutorial defect was demonstrated", prompt)
+        self.assertIn("Use None. only for PASS", prompt)
+        instructions = (Path(call["instructions"]) / "DocStunt.md").read_text()
+        self.assertIn("Every `WARN` or `FAIL` report must link at least one finding", instructions)
+        self.assertIn("finding even if no tutorial defect was demonstrated", instructions)
 
     def test_explicit_instructions_must_exist_and_stay_inside_project(self):
         for instructions in ("missing.md", "../instructions.md", str(self.project / "instructions.md")):
